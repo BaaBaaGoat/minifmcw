@@ -18,7 +18,6 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "fatfs.h"
 #include "usb_device.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -45,9 +44,6 @@
 ADC_HandleTypeDef hadc1;
 ADC_HandleTypeDef hadc2;
 DMA_HandleTypeDef hdma_adc1;
-
-DAC_HandleTypeDef hdac1;
-DMA_HandleTypeDef hdma_dac1_ch1;
 
 SD_HandleTypeDef hsd1;
 
@@ -77,7 +73,6 @@ static void MX_GPIO_Init(void);
 static void MX_DMA_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_ADC2_Init(void);
-static void MX_DAC1_Init(void);
 static void MX_USART1_UART_Init(void);
 static void MX_TIM6_Init(void);
 static void MX_SPI1_Init(void);
@@ -165,7 +160,6 @@ uint16_t dacbuf[65536];
 uint16_t adcbuf[65536];
 volatile uint8_t adc_done=0,dac_done=0;
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc){adc_done = 1;}
-void HAL_DAC_ConvCpltCallback(DAC_HandleTypeDef *hdac){dac_done = 1;}
 uint32_t ctrlcmd[]={
 0x008D00,
 0x008C01,
@@ -209,14 +203,14 @@ uint32_t ctrlcmd[]={
 0x006600,
 0x006500,
 0x006400,
-0x006300,
+0x006308,
 0x006200,
 0x006132,
 0x00603F,
 0x005F00,
 0x005E00,
 0x005DD8,
-0x005C04,
+0x005C24,
 0x005BC3,
 0x005A50,
 0x005900,
@@ -224,7 +218,7 @@ uint32_t ctrlcmd[]={
 0x005741,
 0x005689,
 0x005500,
-0x005420,
+0x005400,
 0x005300,
 0x005296,
 0x005100,
@@ -250,7 +244,7 @@ uint32_t ctrlcmd[]={
 0x003D00,
 0x003C00,
 0x003B00,
-0x003A01,
+0x003A11,
 0x003900,
 0x002D00,
 0x002C00,
@@ -261,7 +255,7 @@ uint32_t ctrlcmd[]={
 0x00273A,
 0x002618,
 0x002510,
-0x002408,
+0x00240f,
 0x002341,
 0x002204,
 0x002120,
@@ -298,6 +292,7 @@ uint32_t ctrlcmd[]={
 0x000201,
 0x000100,
 0x000018,
+
 
 
 
@@ -339,17 +334,14 @@ int main(void)
   MX_DMA_Init();
   MX_ADC1_Init();
   MX_ADC2_Init();
-  MX_DAC1_Init();
   MX_USART1_UART_Init();
   MX_USB_DEVICE_Init();
   MX_TIM6_Init();
   MX_SPI1_Init();
-  MX_TIM1_Init();
+  //MX_TIM1_Init();
   MX_USART2_UART_Init();
   MX_USART3_UART_Init();
-	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_SET);
-//  MX_SDMMC1_SD_Init();
-//  MX_FATFS_Init();
+  //MX_SDMMC1_SD_Init();
   /* USER CODE BEGIN 2 */
 	HAL_Delay(100);
 	uint8_t txdata[3];
@@ -392,16 +384,20 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		const int sampleCount=2048;
+		const int sampleCount=20000;
 		adc_done=0;
 		HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,sampleCount);
+		
+		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_SET);
 		HAL_TIM_Base_Start(&htim6);
 		while(adc_done==0);
+		HAL_TIM_Base_Stop(&htim6);
+		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_RESET);
 		CDC_Transmit_FS((uint8_t*)adcbuf,sampleCount*2);
 		
 		
 		while(HAL_GetTick() < t0+100);
-		t0 += 100;
+		t0 += 250;
   }
   /* USER CODE END 3 */
 }
@@ -591,49 +587,6 @@ static void MX_ADC2_Init(void)
   /* USER CODE BEGIN ADC2_Init 2 */
 
   /* USER CODE END ADC2_Init 2 */
-
-}
-
-/**
-  * @brief DAC1 Initialization Function
-  * @param None
-  * @retval None
-  */
-static void MX_DAC1_Init(void)
-{
-
-  /* USER CODE BEGIN DAC1_Init 0 */
-
-  /* USER CODE END DAC1_Init 0 */
-
-  DAC_ChannelConfTypeDef sConfig = {0};
-
-  /* USER CODE BEGIN DAC1_Init 1 */
-
-  /* USER CODE END DAC1_Init 1 */
-
-  /** DAC Initialization
-  */
-  hdac1.Instance = DAC1;
-  if (HAL_DAC_Init(&hdac1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  /** DAC channel OUT1 config
-  */
-  sConfig.DAC_SampleAndHold = DAC_SAMPLEANDHOLD_DISABLE;
-  sConfig.DAC_Trigger = DAC_TRIGGER_T6_TRGO;
-  sConfig.DAC_OutputBuffer = DAC_OUTPUTBUFFER_ENABLE;
-  sConfig.DAC_ConnectOnChipPeripheral = DAC_CHIPCONNECT_DISABLE;
-  sConfig.DAC_UserTrimming = DAC_TRIMMING_FACTORY;
-  if (HAL_DAC_ConfigChannel(&hdac1, &sConfig, DAC_CHANNEL_1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN DAC1_Init 2 */
-
-  /* USER CODE END DAC1_Init 2 */
 
 }
 
@@ -999,9 +952,6 @@ static void MX_DMA_Init(void)
   /* DMA1_Stream0_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA1_Stream0_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(DMA1_Stream0_IRQn);
-  /* DMA1_Stream1_IRQn interrupt configuration */
-  HAL_NVIC_SetPriority(DMA1_Stream1_IRQn, 0, 0);
-  HAL_NVIC_EnableIRQ(DMA1_Stream1_IRQn);
   /* DMA1_Stream2_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA1_Stream2_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(DMA1_Stream2_IRQn);
@@ -1058,6 +1008,11 @@ static void MX_GPIO_Init(void)
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
+  GPIO_InitStruct.Pin =GPIO_PIN_9;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
   /* USER CODE END MX_GPIO_Init_2 */
 }
 

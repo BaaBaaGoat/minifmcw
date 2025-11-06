@@ -5,9 +5,9 @@ from matplotlib.animation import FuncAnimation
 import struct
 
 # 串口配置
-COM_PORT = 'COM3'
+COM_PORT = 'COM7'
 BAUD_RATE = 921600
-BUFFER_SIZE = 2048  # 每次读取1024个uint16数据点
+BUFFER_SIZE = 20000  # 每次读取1024个uint16数据点
 
 class SerialFFTPlotter:
     def __init__(self):
@@ -19,7 +19,7 @@ class SerialFFTPlotter:
                 bytesize=serial.EIGHTBITS,
                 parity=serial.PARITY_NONE,
                 stopbits=serial.STOPBITS_ONE,
-                timeout=1
+                timeout=0.1
             )
             print(f"成功打开串口 {COM_PORT}，波特率: {BAUD_RATE}")
         except Exception as e:
@@ -46,7 +46,9 @@ class SerialFFTPlotter:
         self.ax2.set_xlabel('频率点')
         self.ax2.set_ylabel('幅度')
         self.ax2.grid(True)
-        self.ax2.set_xlim(0, 65536//2)
+        self.ax2.set_xlim(0, 100)
+        self.ax2.set_xlim(0, 32768*0.183)
+        self.ax2.set_ylim(0, 3e6)
         
         plt.tight_layout()
         
@@ -55,13 +57,13 @@ class SerialFFTPlotter:
         try:
             # 读取 BUFFER_SIZE * 2 字节 (每个uint16占2字节)
             bytes_needed = BUFFER_SIZE * 2
-            data_bytes = self.ser.read(bytes_needed+200)
-            data_bytes=data_bytes[100:-100];
+            data_bytes = self.ser.read(bytes_needed)
             if len(data_bytes) == bytes_needed:
                 # 将字节转换为uint16数组
                 data = np.frombuffer(data_bytes, dtype=np.uint16).astype(np.float32)
+                data=data[200:-100]
                 data=data-np.mean(data)
-                data = data * np.hanning(len(data))
+                #data = data * np.hanning(len(data))
                 return data
             else:
                 return None
@@ -99,7 +101,12 @@ class SerialFFTPlotter:
                 
                 # 更新FFT图（只显示前半部分，因为FFT是对称的）
                 fft_half = fft_magnitude[:len(fft_magnitude)//2]
-                self.line2.set_data(range(len(fft_half)), fft_half)
+                # 扫频速度 10ms/250MHz =25GHz/s
+                # ADC频率2Msps fft后1个点=2Msps/65536=30.517hz
+                # 30.517hz / (25GHz/s )= 1.22ns = 0.183m
+                self.line2.set_data(np.array(range(len(fft_half)),dtype=np.float64)*0.183, fft_half)
+                
+                
                 
                 # 动态调整y轴范围（避免log(0)）
                 fft_max = np.max(fft_half)
