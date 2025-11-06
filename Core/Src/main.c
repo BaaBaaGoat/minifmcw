@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "fatfs.h"
 #include "usb_device.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -42,7 +43,6 @@
 
 /* Private variables ---------------------------------------------------------*/
 ADC_HandleTypeDef hadc1;
-ADC_HandleTypeDef hadc2;
 DMA_HandleTypeDef hdma_adc1;
 
 SD_HandleTypeDef hsd1;
@@ -72,7 +72,6 @@ static void MPU_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_DMA_Init(void);
 static void MX_ADC1_Init(void);
-static void MX_ADC2_Init(void);
 static void MX_USART1_UART_Init(void);
 static void MX_TIM6_Init(void);
 static void MX_SPI1_Init(void);
@@ -107,10 +106,10 @@ static void MX_SDMMC1_SD_Init(void);
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "usb_device.h"
-
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include "test.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -297,6 +296,7 @@ uint32_t ctrlcmd[]={
 
 
 };
+
 /* USER CODE END 0 */
 
 /**
@@ -333,48 +333,52 @@ int main(void)
   MX_GPIO_Init();
   MX_DMA_Init();
   MX_ADC1_Init();
-  MX_ADC2_Init();
   MX_USART1_UART_Init();
   MX_USB_DEVICE_Init();
   MX_TIM6_Init();
   MX_SPI1_Init();
-  //MX_TIM1_Init();
+  MX_TIM1_Init();
   MX_USART2_UART_Init();
   MX_USART3_UART_Init();
-  //MX_SDMMC1_SD_Init();
+  MX_SDMMC1_SD_Init();
+  MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
-	HAL_Delay(100);
-	uint8_t txdata[3];
-	uint8_t rxdata[3];
-	for(int i=0;i<sizeof(ctrlcmd)/sizeof(ctrlcmd[0]);i++){
-		txdata[0]=ctrlcmd[i]>>16;
-		txdata[1]=ctrlcmd[i]>>8;
-		txdata[2]=ctrlcmd[i]>>0;
-		HAL_GPIO_WritePin(PLL_CS_GPIO_Port,PLL_CS_Pin,GPIO_PIN_RESET);
-		HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,3,100);
-		HAL_GPIO_WritePin(PLL_CS_GPIO_Port,PLL_CS_Pin,GPIO_PIN_SET);
-		
-	}
-	txdata[0]=0x02;
-	
-	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_SET);
-	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
-	HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,1,100);
-	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_SET);
-	HAL_Delay(2);
-	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
-	HAL_Delay(10);
-	HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,65535);
-	HAL_TIM_Base_Start(&htim6);
-	HAL_Delay(2);
-	static int i1,i2;
-	i2 = __HAL_DMA_GET_COUNTER(hadc1.DMA_Handle);
-	HAL_Delay(500);
+	HAL_Delay(5000);
+  char buff[]="Hello World";
+	CDC_Transmit_FS((uint8_t*)buff,strlen(buff));
+	test_sdcard();
+//	HAL_Delay(100);
+//	uint8_t txdata[3];
+//	uint8_t rxdata[3];
+//	for(int i=0;i<sizeof(ctrlcmd)/sizeof(ctrlcmd[0]);i++){
+//		txdata[0]=ctrlcmd[i]>>16;
+//		txdata[1]=ctrlcmd[i]>>8;
+//		txdata[2]=ctrlcmd[i]>>0;
+//		HAL_GPIO_WritePin(PLL_CS_GPIO_Port,PLL_CS_Pin,GPIO_PIN_RESET);
+//		HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,3,100);
+//		HAL_GPIO_WritePin(PLL_CS_GPIO_Port,PLL_CS_Pin,GPIO_PIN_SET);
+//		
+//	}
+//	txdata[0]=0x02;
+//	
+//	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_SET);
+//	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
+//	HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,1,100);
+//	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_SET);
+//	HAL_Delay(2);
+//	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
+//	HAL_Delay(10);
+//	HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,65535);
+//	HAL_TIM_Base_Start(&htim6);
+//	HAL_Delay(2);
+//	static int i1,i2;
+//	i2 = __HAL_DMA_GET_COUNTER(hadc1.DMA_Handle);
+//	HAL_Delay(500);
 
 
 
-	uint32_t t0;
-	t0=HAL_GetTick();
+//	uint32_t t0;
+//	t0=HAL_GetTick();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -384,20 +388,20 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		const int sampleCount=20000;
-		adc_done=0;
-		HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,sampleCount);
-		
-		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_SET);
-		HAL_TIM_Base_Start(&htim6);
-		while(adc_done==0);
-		HAL_TIM_Base_Stop(&htim6);
-		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_RESET);
-		CDC_Transmit_FS((uint8_t*)adcbuf,sampleCount*2);
-		
-		
-		while(HAL_GetTick() < t0+100);
-		t0 += 250;
+//		const int sampleCount=20000;
+//		adc_done=0;
+//		HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,sampleCount);
+//		
+//		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_SET);
+//		HAL_TIM_Base_Start(&htim6);
+//		while(adc_done==0);
+//		HAL_TIM_Base_Stop(&htim6);
+//		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_RESET);
+//		CDC_Transmit_FS((uint8_t*)adcbuf,sampleCount*2);
+//		
+//		
+//		while(HAL_GetTick() < t0+100);
+//		t0 += 250;
   }
   /* USER CODE END 3 */
 }
@@ -492,7 +496,7 @@ static void MX_ADC1_Init(void)
   hadc1.Init.NbrOfConversion = 1;
   hadc1.Init.DiscontinuousConvMode = DISABLE;
   hadc1.Init.ExternalTrigConv = ADC_EXTERNALTRIG_T6_TRGO;
-  hadc1.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_RISINGFALLING;
+  hadc1.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_RISING;
   hadc1.Init.ConversionDataManagement = ADC_CONVERSIONDATA_DMA_ONESHOT;
   hadc1.Init.Overrun = ADC_OVR_DATA_PRESERVED;
   hadc1.Init.LeftBitShift = ADC_LEFTBITSHIFT_NONE;
@@ -531,66 +535,6 @@ static void MX_ADC1_Init(void)
 }
 
 /**
-  * @brief ADC2 Initialization Function
-  * @param None
-  * @retval None
-  */
-static void MX_ADC2_Init(void)
-{
-
-  /* USER CODE BEGIN ADC2_Init 0 */
-
-  /* USER CODE END ADC2_Init 0 */
-
-  ADC_ChannelConfTypeDef sConfig = {0};
-
-  /* USER CODE BEGIN ADC2_Init 1 */
-
-  /* USER CODE END ADC2_Init 1 */
-
-  /** Common config
-  */
-  hadc2.Instance = ADC2;
-  hadc2.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV4;
-  hadc2.Init.Resolution = ADC_RESOLUTION_16B;
-  hadc2.Init.ScanConvMode = ADC_SCAN_DISABLE;
-  hadc2.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
-  hadc2.Init.LowPowerAutoWait = DISABLE;
-  hadc2.Init.ContinuousConvMode = DISABLE;
-  hadc2.Init.NbrOfConversion = 1;
-  hadc2.Init.DiscontinuousConvMode = DISABLE;
-  hadc2.Init.ExternalTrigConv = ADC_SOFTWARE_START;
-  hadc2.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
-  hadc2.Init.ConversionDataManagement = ADC_CONVERSIONDATA_DR;
-  hadc2.Init.Overrun = ADC_OVR_DATA_PRESERVED;
-  hadc2.Init.LeftBitShift = ADC_LEFTBITSHIFT_NONE;
-  hadc2.Init.OversamplingMode = DISABLE;
-  hadc2.Init.Oversampling.Ratio = 1;
-  if (HAL_ADC_Init(&hadc2) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  /** Configure Regular Channel
-  */
-  sConfig.Channel = ADC_CHANNEL_5;
-  sConfig.Rank = ADC_REGULAR_RANK_1;
-  sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;
-  sConfig.SingleDiff = ADC_SINGLE_ENDED;
-  sConfig.OffsetNumber = ADC_OFFSET_NONE;
-  sConfig.Offset = 0;
-  sConfig.OffsetSignedSaturation = DISABLE;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN ADC2_Init 2 */
-
-  /* USER CODE END ADC2_Init 2 */
-
-}
-
-/**
   * @brief SDMMC1 Initialization Function
   * @param None
   * @retval None
@@ -610,7 +554,7 @@ static void MX_SDMMC1_SD_Init(void)
   hsd1.Init.ClockPowerSave = SDMMC_CLOCK_POWER_SAVE_DISABLE;
   hsd1.Init.BusWide = SDMMC_BUS_WIDE_4B;
   hsd1.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
-  hsd1.Init.ClockDiv = 0;
+  hsd1.Init.ClockDiv = 5;
   if (HAL_SD_Init(&hsd1) != HAL_OK)
   {
     Error_Handler();
@@ -998,6 +942,12 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOD, PLL_EN_Pin|PLL_CS_Pin|ATT_CS_Pin, GPIO_PIN_SET);
+
+  /*Configure GPIO pin : PB1 */
+  GPIO_InitStruct.Pin = GPIO_PIN_1;
+  GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /*Configure GPIO pins : PA_EN_Pin PLL_EN_Pin PLL_CS_Pin ATT_CS_Pin */
   GPIO_InitStruct.Pin = PA_EN_Pin|PLL_EN_Pin|PLL_CS_Pin|ATT_CS_Pin;
