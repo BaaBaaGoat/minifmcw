@@ -23,7 +23,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "LMX2491.h"
+#include "ARW621.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -85,218 +86,18 @@ static void MX_SDMMC1_SD_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-/* USER CODE BEGIN Header */
-/**
-  ******************************************************************************
-  * @file           : main.c
-  * @brief          : Main program body
-  ******************************************************************************
-  * @attention
-  *
-  * Copyright (c) 2025 STMicroelectronics.
-  * All rights reserved.
-  *
-  * This software is licensed under terms that can be found in the LICENSE file
-  * in the root directory of this software component.
-  * If no LICENSE file comes with this software, it is provided AS-IS.
-  *
-  ******************************************************************************
-  */
-/* USER CODE END Header */
-/* Includes ------------------------------------------------------------------*/
-#include "main.h"
-#include "usb_device.h"
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
 
-#include "test.h"
-/* USER CODE END Includes */
-
-/* Private typedef -----------------------------------------------------------*/
-/* USER CODE BEGIN PTD */
-
-/* USER CODE END PTD */
-
-/* Private define ------------------------------------------------------------*/
-/* USER CODE BEGIN PD */
-
-/* USER CODE END PD */
-
-/* Private macro -------------------------------------------------------------*/
-/* USER CODE BEGIN PM */
-
-/* USER CODE END PM */
-
-/* Private variables ---------------------------------------------------------*/
-ADC_HandleTypeDef hadc1;
-
-
-TIM_HandleTypeDef htim2;
-
-UART_HandleTypeDef huart1;
-
-/* USER CODE BEGIN PV */
-
-/* USER CODE END PV */
-
-/* Private function prototypes -----------------------------------------------*/
-void SystemClock_Config(void);
-static void MX_GPIO_Init(void);
-static void MX_ADC1_Init(void);
-static void MX_SPI1_Init(void);
-static void MX_TIM2_Init(void);
-static void MX_USART1_UART_Init(void);
-
-
-/* USER CODE BEGIN PFP */
-
-/* USER CODE END PFP */
-
-/* Private user code ---------------------------------------------------------*/
-/* USER CODE BEGIN 0 */
-
-uint16_t dacbuf[65536];
-uint16_t adcbuf[65536];
+uint16_t adcbuf[10000];
 volatile uint8_t adc_done=0,dac_done=0;
-void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc){adc_done = 1;}
-uint32_t ctrlcmd[]={
-0x008D00,
-0x008C01,
-0x008BF4,
-0x008A00,
-0x008900,
-0x008800,
-0x008700,
-0x008600,
-0x008501,
-0x0084F4,
-0x008300,
-0x008200,
-0x008100,
-0x008000,
-0x007F00,
-0x007E01,
-0x007DF4,
-0x007C00,
-0x007B00,
-0x007A00,
-0x007900,
-0x007800,
-0x007701,
-0x0076F4,
-0x007500,
-0x007400,
-0x007300,
-0x007200,
-0x007100,
-0x007001,
-0x006FF4,
-0x006E00,
-0x006D00,
-0x006C00,
-0x006B00,
-0x006A00,
-0x006901,
-0x0068F4,
-0x006700,
-0x006600,
-0x006500,
-0x006400,
-0x006308,
-0x006200,
-0x006132,
-0x00603F,
-0x005F00,
-0x005E00,
-0x005DD8,
-0x005C24,
-0x005BC3,
-0x005A50,
-0x005900,
-0x005800,
-0x005741,
-0x005689,
-0x005500,
-0x005400,
-0x005300,
-0x005296,
-0x005100,
-0x005000,
-0x004F00,
-0x004ECE,
-0x004D00,
-0x004C00,
-0x004B00,
-0x004A00,
-0x004900,
-0x004800,
-0x004700,
-0x004608,
-0x004500,
-0x004432,
-0x004300,
-0x004200,
-0x004100,
-0x004000,
-0x003F32,
-0x003E00,
-0x003D00,
-0x003C00,
-0x003B00,
-0x003A11,
-0x003900,
-0x002D00,
-0x002C00,
-0x002B00,
-0x002A00,
-0x002900,
-0x002800,
-0x00273A,
-0x002618,
-0x002510,
-0x00240f,
-0x002341,
-0x002204,
-0x002120,
-0x002000,
-0x001F32,
-0x001E0A,
-0x001D00,
-0x001C1F,
-0x001B08,
-0x001A00,
-0x001904,
-0x001800,
-0x001703,
-0x0016E8,
-0x001500,
-0x001400,
-0x001300,
-0x00122C,
-0x001104,
-0x00101A,
-0x000F00,
-0x000E00,
-0x000D00,
-0x000C00,
-0x000B00,
-0x000A00,
-0x000900,
-0x000800,
-0x000700,
-0x000600,
-0x000500,
-0x000400,
-0x000300,
-0x000201,
-0x000100,
-0x000018,
-
-
-
-
-};
-
+void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc){
+	adc_done = 1;
+	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_RESET);
+}
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
+	if(htim->Instance == TIM1){
+		if(adc_done == 0)HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,10000);
+	}
+}
 /* USER CODE END 0 */
 
 /**
@@ -344,41 +145,29 @@ int main(void)
   MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
 	HAL_Delay(5000);
-  char buff[]="Hello World";
-	CDC_Transmit_FS((uint8_t*)buff,strlen(buff));
-	test_sdcard();
-//	HAL_Delay(100);
-//	uint8_t txdata[3];
-//	uint8_t rxdata[3];
-//	for(int i=0;i<sizeof(ctrlcmd)/sizeof(ctrlcmd[0]);i++){
-//		txdata[0]=ctrlcmd[i]>>16;
-//		txdata[1]=ctrlcmd[i]>>8;
-//		txdata[2]=ctrlcmd[i]>>0;
-//		HAL_GPIO_WritePin(PLL_CS_GPIO_Port,PLL_CS_Pin,GPIO_PIN_RESET);
-//		HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,3,100);
-//		HAL_GPIO_WritePin(PLL_CS_GPIO_Port,PLL_CS_Pin,GPIO_PIN_SET);
-//		
-//	}
-//	txdata[0]=0x02;
-//	
-//	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_SET);
-//	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
-//	HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,1,100);
-//	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_SET);
-//	HAL_Delay(2);
-//	HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
-//	HAL_Delay(10);
-//	HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,65535);
-//	HAL_TIM_Base_Start(&htim6);
-//	HAL_Delay(2);
-//	static int i1,i2;
-//	i2 = __HAL_DMA_GET_COUNTER(hadc1.DMA_Handle);
-//	HAL_Delay(500);
+//  char buff[]="Hello World";
+//	CDC_Transmit_FS((uint8_t*)buff,strlen(buff));
+//	test_sdcard();
 
+	while(1){
+	}
+	
+	init_LMX2491();
+	HAL_TIM_Base_Start_IT(&htim1);
+	HAL_TIM_PWM_Start(&htim1,TIM_CHANNEL_1);
+	HAL_TIM_Base_Start(&htim6);
+	setup_ramp_0( 5.3e9,  5.5e9,  10000, 100);
+	// 有效测量距离 = 300K频差(中频带宽)对应的延迟
+	// 500MHz 10ms 50GHz/s 6us 900m
+	// 250MHz 10ms 25GHz/s 12us 1800m
+	// 200MHz 10ms 20GHz/s 15us 2250m
+	// 200MHz 1Msps 1格64K点FFT=15.25hz=0.114m
+	
+	
+	enable_sweep_mode();
+	ARW621_SetAtten(0);
 
-
-//	uint32_t t0;
-//	t0=HAL_GetTick();
+		HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -388,20 +177,15 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-//		const int sampleCount=20000;
-//		adc_done=0;
-//		HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,sampleCount);
-//		
-//		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_SET);
-//		HAL_TIM_Base_Start(&htim6);
-//		while(adc_done==0);
-//		HAL_TIM_Base_Stop(&htim6);
-//		HAL_GPIO_WritePin(GPIOE,GPIO_PIN_9,GPIO_PIN_RESET);
-//		CDC_Transmit_FS((uint8_t*)adcbuf,sampleCount*2);
-//		
-//		
-//		while(HAL_GetTick() < t0+100);
-//		t0 += 250;
+		const int sampleCount=10000;
+		HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_SET);
+		HAL_Delay(10);
+		adc_done=0;
+		while(adc_done==0);
+		uint8_t header[4] = {0xDE,0xAD,0xBE,0xEF};
+		while(USBD_OK != CDC_Transmit_FS((uint8_t*)header,4));
+		while(USBD_OK != CDC_Transmit_FS((uint8_t*)adcbuf,sampleCount*2));
+		HAL_Delay(10);
   }
   /* USER CODE END 3 */
 }
@@ -517,7 +301,7 @@ static void MX_ADC1_Init(void)
 
   /** Configure Regular Channel
   */
-  sConfig.Channel = ADC_CHANNEL_4;
+  sConfig.Channel = ADC_CHANNEL_3;
   sConfig.Rank = ADC_REGULAR_RANK_1;
   sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;
   sConfig.SingleDiff = ADC_SINGLE_ENDED;
@@ -634,9 +418,9 @@ static void MX_TIM1_Init(void)
 
   /* USER CODE END TIM1_Init 1 */
   htim1.Instance = TIM1;
-  htim1.Init.Prescaler = 0;
+  htim1.Init.Prescaler = 47;
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim1.Init.Period = 65535;
+  htim1.Init.Period = 62499;
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim1.Init.RepetitionCounter = 0;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -653,7 +437,7 @@ static void MX_TIM1_Init(void)
   {
     Error_Handler();
   }
-  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_UPDATE;
   sMasterConfig.MasterOutputTrigger2 = TIM_TRGO2_RESET;
   sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
   if (HAL_TIMEx_MasterConfigSynchronization(&htim1, &sMasterConfig) != HAL_OK)
@@ -661,7 +445,7 @@ static void MX_TIM1_Init(void)
     Error_Handler();
   }
   sConfigOC.OCMode = TIM_OCMODE_PWM1;
-  sConfigOC.Pulse = 0;
+  sConfigOC.Pulse = 100;
   sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
   sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH;
   sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
@@ -671,11 +455,8 @@ static void MX_TIM1_Init(void)
   {
     Error_Handler();
   }
+  sConfigOC.Pulse = 0;
   if (HAL_TIM_PWM_ConfigChannel(&htim1, &sConfigOC, TIM_CHANNEL_2) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_TIM_PWM_ConfigChannel(&htim1, &sConfigOC, TIM_CHANNEL_3) != HAL_OK)
   {
     Error_Handler();
   }
@@ -721,7 +502,7 @@ static void MX_TIM6_Init(void)
   htim6.Instance = TIM6;
   htim6.Init.Prescaler = 0;
   htim6.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim6.Init.Period = 119;
+  htim6.Init.Period = 239;
   htim6.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_Base_Init(&htim6) != HAL_OK)
   {
@@ -803,7 +584,7 @@ static void MX_USART2_UART_Init(void)
 
   /* USER CODE END USART2_Init 1 */
   huart2.Instance = USART2;
-  huart2.Init.BaudRate = 115200;
+  huart2.Init.BaudRate = 921600;
   huart2.Init.WordLength = UART_WORDLENGTH_8B;
   huart2.Init.StopBits = UART_STOPBITS_1;
   huart2.Init.Parity = UART_PARITY_NONE;
@@ -948,6 +729,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : PLL_MOD_Pin */
+  GPIO_InitStruct.Pin = PLL_MOD_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(PLL_MOD_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pins : PA_EN_Pin PLL_EN_Pin PLL_CS_Pin ATT_CS_Pin */
   GPIO_InitStruct.Pin = PA_EN_Pin|PLL_EN_Pin|PLL_CS_Pin|ATT_CS_Pin;

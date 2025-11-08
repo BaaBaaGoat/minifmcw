@@ -14,6 +14,7 @@
 -IFATFS/App
 -IMiddlewares/Third_Party/FatFs/src
 -Itest
+-IDrivers/others
 -mcpu=cortex-m7
 -mthumb
 -mfpu=fpv5-d16
