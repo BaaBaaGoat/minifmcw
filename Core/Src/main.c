@@ -25,6 +25,8 @@
 /* USER CODE BEGIN Includes */
 #include "LMX2491.h"
 #include "ARW621.h"
+#include "data_logger.h"
+#include "radar_collector.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -87,15 +89,83 @@ static void MX_SDMMC1_SD_Init(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-uint16_t adcbuf[10000];
-volatile uint8_t adc_done=0,dac_done=0;
-void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc){
-	adc_done = 1;
-	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_RESET);
+uint8_t upperRx[4096];
+
+// 数据记录器实例
+data_logger_t g_data_logger;
+
+// CRC16-CCITT计算函数（多项式0x1021，初始值0xFFFF）
+static uint16_t calculate_crc16(uint8_t *data, uint32_t len)
+{
+    uint16_t crc = 0xFFFF;
+    uint32_t i;
+    
+    for (i = 0; i < len; i++)
+    {
+        crc ^= (uint16_t)(data[i] << 8);
+        for (uint8_t j = 0; j < 8; j++)
+        {
+            if (crc & 0x8000)
+            {
+                crc = (crc << 1) ^ 0x1021;
+            }
+            else
+            {
+                crc = crc << 1;
+            }
+        }
+    }
+    
+    return crc;
 }
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
-	if(htim->Instance == TIM1){
-		if(adc_done == 0)HAL_ADC_Start_DMA(&hadc1,(uint32_t*)adcbuf,10000);
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, sizeof(upperRx));};
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, 0);};
+
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
+	if (huart->Instance == USART2) {
+		// 将接收到的MAVLINK数据写入环形队列
+		if (Size > 0) {
+			// 打包成TLV格式并写入环形队列
+			uint32_t timestamp = HAL_GetTick();
+			static uint8_t tlv_buffer[22 + 4096];  // 帧头(2) + 类型(1) + 时间戳(4) + 长度(4) + 数据(最大4096) + 校验码(2)
+			uint32_t pos = 0;
+			
+			// 帧头
+			uint16_t header = TLV_HEADER;
+			memcpy(&tlv_buffer[pos], &header, 2);
+			pos += 2;
+			
+			// 数据类型
+			uint8_t type = TLV_TYPE_MAVLINK;
+			tlv_buffer[pos++] = type;
+			
+			// 时间戳
+			memcpy(&tlv_buffer[pos], &timestamp, 4);
+			pos += 4;
+			
+			// 数据长度
+			uint32_t data_len = Size;
+			memcpy(&tlv_buffer[pos], &data_len, 4);
+			pos += 4;
+			
+			// 数据内容
+			memcpy(&tlv_buffer[pos], upperRx, Size);
+			pos += Size;
+			
+			// 计算校验码（对帧头到数据内容的所有字节计算CRC16）
+			uint16_t crc = calculate_crc16(tlv_buffer, pos);
+			
+			// 添加校验码（2字节，小端序）
+			memcpy(&tlv_buffer[pos], &crc, 2);
+			pos += 2;
+			
+			// 写入环形队列
+			mavlink_queue_write(tlv_buffer, pos);
+		}
+		
+		// 重新启动接收
+		HAL_UARTEx_ReceiveToIdle_DMA(&huart2, upperRx, sizeof(upperRx));
 	}
 }
 /* USER CODE END 0 */
@@ -145,47 +215,28 @@ int main(void)
   MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
 	HAL_Delay(5000);
-//  char buff[]="Hello World";
-//	CDC_Transmit_FS((uint8_t*)buff,strlen(buff));
-//	test_sdcard();
-
-	while(1){
-	}
 	
-	init_LMX2491();
-	HAL_TIM_Base_Start_IT(&htim1);
-	HAL_TIM_PWM_Start(&htim1,TIM_CHANNEL_1);
-	HAL_TIM_Base_Start(&htim6);
-	setup_ramp_0( 5.3e9,  5.5e9,  10000, 100);
-	// 有效测量距离 = 300K频差(中频带宽)对应的延迟
-	// 500MHz 10ms 50GHz/s 6us 900m
-	// 250MHz 10ms 25GHz/s 12us 1800m
-	// 200MHz 10ms 20GHz/s 15us 2250m
-	// 200MHz 1Msps 1格64K点FFT=15.25hz=0.114m
+	// 初始化数据记录器
+	data_logger_init(&g_data_logger);
+  // 初始化雷达采集器
+  radar_collector_init();
 	
-	
-	enable_sweep_mode();
-	ARW621_SetAtten(0);
-
-		HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
+	// 启动UART2接收（用于接收MAVLINK数据）
+	HAL_UARTEx_ReceiveToIdle_DMA(&huart2, upperRx, sizeof(upperRx));
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
+  while (1) 
   {
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		const int sampleCount=10000;
-		HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_SET);
-		HAL_Delay(10);
-		adc_done=0;
-		while(adc_done==0);
-		uint8_t header[4] = {0xDE,0xAD,0xBE,0xEF};
-		while(USBD_OK != CDC_Transmit_FS((uint8_t*)header,4));
-		while(USBD_OK != CDC_Transmit_FS((uint8_t*)adcbuf,sampleCount*2));
-		HAL_Delay(10);
+		// 处理数据记录器（飞控数据落盘、雷达数据采集）
+		data_logger_process(&g_data_logger);
+		
+		// 短暂延时，避免CPU占用过高
+		HAL_Delay(1);
   }
   /* USER CODE END 3 */
 }
@@ -338,7 +389,7 @@ static void MX_SDMMC1_SD_Init(void)
   hsd1.Init.ClockPowerSave = SDMMC_CLOCK_POWER_SAVE_DISABLE;
   hsd1.Init.BusWide = SDMMC_BUS_WIDE_4B;
   hsd1.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_ENABLE;
-  hsd1.Init.ClockDiv = 5;
+  hsd1.Init.ClockDiv = 40;  // 降低SD卡速度以排查信号完整性问题（原值5）
   if (HAL_SD_Init(&hsd1) != HAL_OK)
   {
     Error_Handler();

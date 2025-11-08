@@ -1,1 +1,5 @@
 /MDK-ARM/FMCW
+/upper/*.DAT
+/upper/*.mat
+/upper/*.json
+
