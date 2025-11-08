@@ -91,10 +91,10 @@ static void MX_SDMMC1_SD_Init(void);
 
 uint8_t upperRx[4096];
 
-// Êı¾İ¼ÇÂ¼Æ÷ÊµÀı
+// æ•°æ®è®°å½•å™¨å®ä¾‹
 data_logger_t g_data_logger;
 
-// CRC16-CCITT¼ÆËãº¯Êı£¨¶àÏîÊ½0x1021£¬³õÊ¼Öµ0xFFFF£©
+// CRC16-CCITTè®¡ç®—å‡½æ•°ï¼ˆå¤šé¡¹å¼0x1021ï¼Œåˆå§‹å€¼0xFFFFï¼‰
 static uint16_t calculate_crc16(uint8_t *data, uint32_t len)
 {
     uint16_t crc = 0xFFFF;
@@ -124,47 +124,47 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallbac
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
 	if (huart->Instance == USART2) {
-		// ½«½ÓÊÕµ½µÄMAVLINKÊı¾İĞ´Èë»·ĞÎ¶ÓÁĞ
+		// å°†æ¥æ”¶åˆ°çš„MAVLINKæ•°æ®å†™å…¥ç¯å½¢é˜Ÿåˆ—
 		if (Size > 0) {
-			// ´ò°ü³ÉTLV¸ñÊ½²¢Ğ´Èë»·ĞÎ¶ÓÁĞ
+			// æ‰“åŒ…æˆTLVæ ¼å¼å¹¶å†™å…¥ç¯å½¢é˜Ÿåˆ—
 			uint32_t timestamp = HAL_GetTick();
-			static uint8_t tlv_buffer[22 + 4096];  // Ö¡Í·(2) + ÀàĞÍ(1) + Ê±¼ä´Á(4) + ³¤¶È(4) + Êı¾İ(×î´ó4096) + Ğ£ÑéÂë(2)
+			static uint8_t tlv_buffer[22 + 4096];  // å¸§å¤´(2) + ç±»å‹(1) + æ—¶é—´æˆ³(4) + é•¿åº¦(4) + æ•°æ®(æœ€å¤§4096) + æ ¡éªŒç (2)
 			uint32_t pos = 0;
 			
-			// Ö¡Í·
+			// å¸§å¤´
 			uint16_t header = TLV_HEADER;
 			memcpy(&tlv_buffer[pos], &header, 2);
 			pos += 2;
 			
-			// Êı¾İÀàĞÍ
+			// æ•°æ®ç±»å‹
 			uint8_t type = TLV_TYPE_MAVLINK;
 			tlv_buffer[pos++] = type;
 			
-			// Ê±¼ä´Á
+			// æ—¶é—´æˆ³
 			memcpy(&tlv_buffer[pos], &timestamp, 4);
 			pos += 4;
 			
-			// Êı¾İ³¤¶È
+			// æ•°æ®é•¿åº¦
 			uint32_t data_len = Size;
 			memcpy(&tlv_buffer[pos], &data_len, 4);
 			pos += 4;
 			
-			// Êı¾İÄÚÈİ
+			// æ•°æ®å†…å®¹
 			memcpy(&tlv_buffer[pos], upperRx, Size);
 			pos += Size;
 			
-			// ¼ÆËãĞ£ÑéÂë£¨¶ÔÖ¡Í·µ½Êı¾İÄÚÈİµÄËùÓĞ×Ö½Ú¼ÆËãCRC16£©
+			// è®¡ç®—æ ¡éªŒç ï¼ˆå¯¹å¸§å¤´åˆ°æ•°æ®å†…å®¹çš„æ‰€æœ‰å­—èŠ‚è®¡ç®—CRC16ï¼‰
 			uint16_t crc = calculate_crc16(tlv_buffer, pos);
 			
-			// Ìí¼ÓĞ£ÑéÂë£¨2×Ö½Ú£¬Ğ¡¶ËĞò£©
+			// æ·»åŠ æ ¡éªŒç ï¼ˆ2å­—èŠ‚ï¼Œå°ç«¯åºï¼‰
 			memcpy(&tlv_buffer[pos], &crc, 2);
 			pos += 2;
 			
-			// Ğ´Èë»·ĞÎ¶ÓÁĞ
+			// å†™å…¥ç¯å½¢é˜Ÿåˆ—
 			mavlink_queue_write(tlv_buffer, pos);
 		}
 		
-		// ÖØĞÂÆô¶¯½ÓÊÕ
+		// é‡æ–°å¯åŠ¨æ¥æ”¶
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart2, upperRx, sizeof(upperRx));
 	}
 }
@@ -216,12 +216,12 @@ int main(void)
   /* USER CODE BEGIN 2 */
 	HAL_Delay(5000);
 	
-	// ³õÊ¼»¯Êı¾İ¼ÇÂ¼Æ÷
+	// åˆå§‹åŒ–æ•°æ®è®°å½•å™¨
 	data_logger_init(&g_data_logger);
-  // ³õÊ¼»¯À×´ï²É¼¯Æ÷
+  // åˆå§‹åŒ–é›·è¾¾é‡‡é›†å™¨
   radar_collector_init();
 	
-	// Æô¶¯UART2½ÓÊÕ£¨ÓÃÓÚ½ÓÊÕMAVLINKÊı¾İ£©
+	// å¯åŠ¨UART2æ¥æ”¶ï¼ˆç”¨äºæ¥æ”¶MAVLINKæ•°æ®ï¼‰
 	HAL_UARTEx_ReceiveToIdle_DMA(&huart2, upperRx, sizeof(upperRx));
   /* USER CODE END 2 */
 
@@ -232,10 +232,10 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		// ´¦ÀíÊı¾İ¼ÇÂ¼Æ÷£¨·É¿ØÊı¾İÂäÅÌ¡¢À×´ïÊı¾İ²É¼¯£©
+		// å¤„ç†æ•°æ®è®°å½•å™¨ï¼ˆé£æ§æ•°æ®è½ç›˜ã€é›·è¾¾æ•°æ®é‡‡é›†ï¼‰
 		data_logger_process(&g_data_logger);
 		
-		// ¶ÌÔİÑÓÊ±£¬±ÜÃâCPUÕ¼ÓÃ¹ı¸ß
+		// çŸ­æš‚å»¶æ—¶ï¼Œé¿å…CPUå ç”¨è¿‡é«˜
 		HAL_Delay(1);
   }
   /* USER CODE END 3 */
@@ -389,7 +389,7 @@ static void MX_SDMMC1_SD_Init(void)
   hsd1.Init.ClockPowerSave = SDMMC_CLOCK_POWER_SAVE_DISABLE;
   hsd1.Init.BusWide = SDMMC_BUS_WIDE_4B;
   hsd1.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_ENABLE;
-  hsd1.Init.ClockDiv = 40;  // ½µµÍSD¿¨ËÙ¶ÈÒÔÅÅ²éĞÅºÅÍêÕûĞÔÎÊÌâ£¨Ô­Öµ5£©
+  hsd1.Init.ClockDiv = 5;  
   if (HAL_SD_Init(&hsd1) != HAL_OK)
   {
     Error_Handler();
