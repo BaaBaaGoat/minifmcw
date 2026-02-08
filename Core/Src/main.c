@@ -18,15 +18,13 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "fatfs.h"
-#include "usb_device.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "LMX2491.h"
 #include "ARW621.h"
-#include "data_logger.h"
 #include "radar_collector.h"
+#include "acquisition.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,8 +45,6 @@
 /* Private variables ---------------------------------------------------------*/
 ADC_HandleTypeDef hadc1;
 DMA_HandleTypeDef hdma_adc1;
-
-SD_HandleTypeDef hsd1;
 
 SPI_HandleTypeDef hspi1;
 
@@ -77,7 +73,6 @@ static void MX_TIM6_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_USART2_UART_Init(void);
-static void MX_SDMMC1_SD_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -85,83 +80,19 @@ static void MX_SDMMC1_SD_Init(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-uint8_t upperRx[4096];
-
-// 数据记录器实例
-data_logger_t g_data_logger;
-
-// CRC16-CCITT计算函数（多项式0x1021，初始值0xFFFF）
-static uint16_t calculate_crc16(uint8_t *data, uint32_t len)
-{
-    uint16_t crc = 0xFFFF;
-    uint32_t i;
-    
-    for (i = 0; i < len; i++)
-    {
-        crc ^= (uint16_t)(data[i] << 8);
-        for (uint8_t j = 0; j < 8; j++)
-        {
-            if (crc & 0x8000)
-            {
-                crc = (crc << 1) ^ 0x1021;
-            }
-            else
-            {
-                crc = crc << 1;
-            }
-        }
-    }
-    
-    return crc;
-}
-
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, sizeof(upperRx));};
+uint8_t FMU_Rx[4096];
+uint8_t DEBUG_Rx[4096];
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, sizeof(FMU_Rx));};
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, 0);};
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
 	if (huart->Instance == USART2) {
-		// 将接收到的MAVLINK数据写入环形队列
-		if (Size > 0) {
-			// 打包成TLV格式并写入环形队列
-			uint32_t timestamp = HAL_GetTick();
-			static uint8_t tlv_buffer[22 + 4096];  // 帧头(2) + 类型(1) + 时间戳(4) + 长度(4) + 数据(最大4096) + 校验码(2)
-			uint32_t pos = 0;
-			
-			// 帧头
-			uint16_t header = TLV_HEADER;
-			memcpy(&tlv_buffer[pos], &header, 2);
-			pos += 2;
-			
-			// 数据类型
-			uint8_t type = TLV_TYPE_MAVLINK;
-			tlv_buffer[pos++] = type;
-			
-			// 时间戳
-			memcpy(&tlv_buffer[pos], &timestamp, 4);
-			pos += 4;
-			
-			// 数据长度
-			uint32_t data_len = Size;
-			memcpy(&tlv_buffer[pos], &data_len, 4);
-			pos += 4;
-			
-			// 数据内容
-			memcpy(&tlv_buffer[pos], upperRx, Size);
-			pos += Size;
-			
-			// 计算校验码（对帧头到数据内容的所有字节计算CRC16）
-			uint16_t crc = calculate_crc16(tlv_buffer, pos);
-			
-			// 添加校验码（2字节，小端序）
-			memcpy(&tlv_buffer[pos], &crc, 2);
-			pos += 2;
-			
-			// 写入环形队列
-			mavlink_queue_write(tlv_buffer, pos);
-		}
-		
 		// 重新启动接收
-		HAL_UARTEx_ReceiveToIdle_DMA(&huart2, upperRx, sizeof(upperRx));
+		HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
+	}
+	if (huart->Instance == USART1) {
+		// 重新启动接收
+		HAL_UARTEx_ReceiveToIdle_DMA(&huart1, DEBUG_Rx, sizeof(DEBUG_Rx));
 	}
 }
 /* USER CODE END 0 */
@@ -201,48 +132,26 @@ int main(void)
   MX_DMA_Init();
   MX_ADC1_Init();
   MX_USART1_UART_Init();
-  MX_USB_DEVICE_Init();
   MX_TIM6_Init();
   MX_SPI1_Init();
   MX_TIM1_Init();
   MX_USART2_UART_Init();
-  MX_SDMMC1_SD_Init();
-  MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
-	HAL_Delay(5000);
-	
-	// 初始化数据记录器
-	data_logger_init(&g_data_logger);
-  // 初始化雷达采集器
-  radar_collector_init();
-	
 	// 启动UART2接收（用于接收MAVLINK数据）
-	HAL_UARTEx_ReceiveToIdle_DMA(&huart2, upperRx, sizeof(upperRx));
+	radar_collector_init();
+	acquisition_init();
+	HAL_UARTEx_ReceiveToIdle_DMA(&huart1, DEBUG_Rx, sizeof(DEBUG_Rx));
+	HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1) 
   {
+		acquisition();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		// 处理数据记录器（飞控数据落盘、雷达数据采集）
-		data_logger_process(&g_data_logger);
-		HAL_Delay(1);
-		static uint32_t t0;
-		if(HAL_GetTick() > t0+100){
-			static uint8_t buffer[4+20000];
-			uint32_t notused;
-			radar_collector_collect((void*)(buffer+4),&notused);
-			buffer[0] = 0xde;
-			buffer[1] = 0xad;
-			buffer[2] = 0xbe;
-			buffer[3] = 0xef;
-			CDC_Transmit_FS(buffer,20004);
-		}
-		// 短暂延时，避免CPU占用过高
-		HAL_Delay(100);
   }
   /* USER CODE END 3 */
 }
@@ -269,9 +178,8 @@ void SystemClock_Config(void)
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
   */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI48|RCC_OSCILLATORTYPE_HSE;
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
-  RCC_OscInitStruct.HSI48State = RCC_HSI48_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   RCC_OscInitStruct.PLL.PLLM = 2;
@@ -372,37 +280,6 @@ static void MX_ADC1_Init(void)
   /* USER CODE BEGIN ADC1_Init 2 */
 
   /* USER CODE END ADC1_Init 2 */
-
-}
-
-/**
-  * @brief SDMMC1 Initialization Function
-  * @param None
-  * @retval None
-  */
-static void MX_SDMMC1_SD_Init(void)
-{
-
-  /* USER CODE BEGIN SDMMC1_Init 0 */
-
-  /* USER CODE END SDMMC1_Init 0 */
-
-  /* USER CODE BEGIN SDMMC1_Init 1 */
-
-  /* USER CODE END SDMMC1_Init 1 */
-  hsd1.Instance = SDMMC1;
-  hsd1.Init.ClockEdge = SDMMC_CLOCK_EDGE_RISING;
-  hsd1.Init.ClockPowerSave = SDMMC_CLOCK_POWER_SAVE_DISABLE;
-  hsd1.Init.BusWide = SDMMC_BUS_WIDE_4B;
-  hsd1.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_ENABLE;
-  hsd1.Init.ClockDiv = 5;
-  if (HAL_SD_Init(&hsd1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN SDMMC1_Init 2 */
-
-  /* USER CODE END SDMMC1_Init 2 */
 
 }
 

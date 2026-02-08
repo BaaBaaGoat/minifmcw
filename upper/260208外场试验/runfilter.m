@@ -12,7 +12,7 @@ radar_data=abs(fft(radar_data .*hanning(size(radar_data,2))',16384,2));
 radar_data=radar_data(:,1:8192);%去掉负频率
 
 %% 消除直流(来源于近距离直接耦合)
-k=1-exp(-(1:size(radar_data,2))/10);
+k=1-exp(-(1:size(radar_data,2))/5);
 radar_data=radar_data.*k;
 %% 归一化读数
 radar_data=radar_data./sum(radar_data.^2,2).^0.5;
@@ -37,7 +37,7 @@ for i=1:size(radar_data,1)
     radar_value(i) = temp;
     radar_dist(i) = dist(radar_value(i));
     % 注入故障 检查能否恢复
-    % if(i==200)radar_value(i)=0;end
+    if(i==200)radar_value(i)=0;end
 end
 %% 显示结果
 clf
