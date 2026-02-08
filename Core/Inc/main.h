@@ -59,6 +59,14 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define ATTEN_DATA_Pin GPIO_PIN_0
+#define ATTEN_DATA_GPIO_Port GPIOB
+#define ATTEN_CLK_Pin GPIO_PIN_2
+#define ATTEN_CLK_GPIO_Port GPIOB
+#define ATTEN_LE1_Pin GPIO_PIN_7
+#define ATTEN_LE1_GPIO_Port GPIOE
+#define ATTEN_LE2_Pin GPIO_PIN_8
+#define ATTEN_LE2_GPIO_Port GPIOE
 #define PLL_MOD_Pin GPIO_PIN_13
 #define PLL_MOD_GPIO_Port GPIOE
 #define PA_EN_Pin GPIO_PIN_10
@@ -67,8 +75,6 @@ void Error_Handler(void);
 #define PLL_EN_GPIO_Port GPIOD
 #define PLL_CS_Pin GPIO_PIN_12
 #define PLL_CS_GPIO_Port GPIOD
-#define ATT_CS_Pin GPIO_PIN_13
-#define ATT_CS_GPIO_Port GPIOD
 
 /* USER CODE BEGIN Private defines */
 

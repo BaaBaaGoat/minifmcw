@@ -118,7 +118,7 @@ void init_LMX2491(void)
 		send_LMX2491(31	,0x32);
 		send_LMX2491(30	,0x0A);
 		send_LMX2491(29	,0x00);
-		send_LMX2491(28	,0x1F);
+		send_LMX2491(28	,0x01);
 		send_LMX2491(27	,0x08);
 		send_LMX2491(26	,0x00);
 		send_LMX2491(25	,0x04);
@@ -128,7 +128,7 @@ void init_LMX2491(void)
 		send_LMX2491(21	,0x00);
 		send_LMX2491(20	,0x00);
 		send_LMX2491(19	,0x00);
-		send_LMX2491(18	,0x2C);
+		send_LMX2491(18	,0x4C);
 		send_LMX2491(17	,0x04);
 		send_LMX2491(16	,0x1A);
 		send_LMX2491(15	,0x00);

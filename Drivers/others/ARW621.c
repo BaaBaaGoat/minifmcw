@@ -1,12 +1,44 @@
 #include "main.h"
 #include "ARW621.h"
-void ARW621_SetAtten(int atten){
-	
-		uint8_t txdata[1],rxdata[1];
-		txdata[0]=(atten<<1) & 0x7E;
-		HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
-		HAL_SPI_TransmitReceive(&hspi1,txdata,rxdata,1,100);
-		HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_SET);
-		HAL_Delay(2);
-		HAL_GPIO_WritePin(ATT_CS_GPIO_Port,ATT_CS_Pin,GPIO_PIN_RESET);
+void ARW621_SetAtten_PLL(int atten){
+		
+		uint8_t att_val=(atten<<1) & 0x7E;
+		for(int i=0;i<8;i++){
+			
+			HAL_Delay(1);
+			HAL_GPIO_WritePin(ATTEN_DATA_GPIO_Port, ATTEN_DATA_Pin, (att_val>>(i))&1);
+			HAL_Delay(1);
+			HAL_GPIO_WritePin(ATTEN_CLK_GPIO_Port, ATTEN_CLK_Pin, GPIO_PIN_SET);
+			HAL_Delay(1);
+			HAL_GPIO_WritePin(ATTEN_CLK_GPIO_Port, ATTEN_CLK_Pin, GPIO_PIN_RESET);
+			HAL_Delay(1);
+		}
+		HAL_Delay(1);
+    HAL_GPIO_WritePin(ATTEN_LE1_GPIO_Port, ATTEN_LE1_Pin, GPIO_PIN_SET);
+		HAL_Delay(1);
+    HAL_GPIO_WritePin(ATTEN_LE1_GPIO_Port, ATTEN_LE1_Pin, GPIO_PIN_RESET);
+    
+		
+		
+}
+void ARW621_SetAtten_PA(int atten){
+		
+		uint8_t att_val=(atten<<1) & 0x7E;
+		for(int i=0;i<8;i++){
+			
+			HAL_Delay(1);
+			HAL_GPIO_WritePin(ATTEN_DATA_GPIO_Port, ATTEN_DATA_Pin, (att_val>>(i))&1);
+			HAL_Delay(1);
+			HAL_GPIO_WritePin(ATTEN_CLK_GPIO_Port, ATTEN_CLK_Pin, GPIO_PIN_SET);
+			HAL_Delay(1);
+			HAL_GPIO_WritePin(ATTEN_CLK_GPIO_Port, ATTEN_CLK_Pin, GPIO_PIN_RESET);
+			HAL_Delay(1);
+		}
+		HAL_Delay(1);
+    HAL_GPIO_WritePin(ATTEN_LE2_GPIO_Port, ATTEN_LE2_Pin, GPIO_PIN_SET);
+		HAL_Delay(1);
+    HAL_GPIO_WritePin(ATTEN_LE2_GPIO_Port, ATTEN_LE2_Pin, GPIO_PIN_RESET);
+    
+		
+		
 }

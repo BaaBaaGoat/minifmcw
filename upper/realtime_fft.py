@@ -45,15 +45,19 @@ class SerialFFTPlotter:
         self.ax1.set_ylabel('幅值')
         self.ax1.grid(True)
         self.ax1.set_xlim(0, SAMPLE_COUNT)
+        self.ax1.set_ylim(-32768,32768)
         
         self.line2, = self.ax2.plot([], [], 'r-', linewidth=0.5)
         self.ax2.set_title('FFT 频谱')
         self.ax2.set_xlabel('频率点')
         self.ax2.set_ylabel('幅度')
         self.ax2.grid(True)
-        self.ax2.set_xlim(0, 100)
+        #self.ax2.set_xlim(0, 32768)
+        self.ax2.set_xlim(0, 32768)
         #self.ax2.set_xlim(0, 32768*0.183)
-        self.ax2.set_ylim(0, 3e6)
+        self.ax2.set_ylim(1, 1e7)
+        # 设置ax2为对数坐标（y轴对数坐标，适合FFT频谱展示）
+        #self.ax2.set_yscale('log')
         
         plt.tight_layout()
         
@@ -135,12 +139,12 @@ class SerialFFTPlotter:
         
         # 去均值
         data_demeaned = data - np.mean(data)
+        print(data_demeaned[:10])
         data_demeaned=data_demeaned[500:-500]
         # 可选：应用窗函数
-        #data_demeaned = data_demeaned * np.hanning(len(data_demeaned))
         
         # 计算FFT并取幅度
-        fft_result = np.fft.fft(data_demeaned, 65536)
+        fft_result = np.fft.fft(data_demeaned.copy() * np.hanning(len(data_demeaned)), 65536)
         fft_magnitude = np.abs(fft_result)
         
         return data_demeaned, fft_magnitude
@@ -157,19 +161,19 @@ class SerialFFTPlotter:
             if data_demeaned is not None:
                 # 更新原始数据图
                 self.line1.set_data(range(len(data_demeaned)), data_demeaned)
-                self.ax1.set_ylim(np.min(data_demeaned) * 1.1, np.max(data_demeaned) * 1.1)
+                #self.ax1.set_ylim(np.min(data_demeaned) * 1.1, np.max(data_demeaned) * 1.1)
                 
                 # 更新FFT图（只显示前半部分，因为FFT是对称的）
                 fft_half = fft_magnitude[:len(fft_magnitude)//2]
                 # 扫频速度 10ms/250MHz =25GHz/s
                 # ADC频率2Msps fft每1个点=2Msps/65536=30.517hz
                 # 30.517hz / (25GHz/s )= 1.22ns = 0.183m
-                self.line2.set_data(np.array(range(len(fft_half)), dtype=np.float64) * 0.114, fft_half)
+                self.line2.set_data(np.array(range(len(fft_half)), dtype=np.float64) , fft_half)
                 
                 # 动态调整y轴范围（避免log(0)）
                 fft_max = np.max(fft_half)
                 fft_min = np.min(fft_half[fft_half > 0]) if np.any(fft_half > 0) else 1
-                self.ax2.set_ylim(fft_min * 0.1, fft_max * 2)
+                #self.ax2.set_ylim(fft_min * 0.1, fft_max * 2)
                 
                 # 更新标题显示统计信息
                 if self.packet_count % 10 == 0:  # 每10个包更新一次

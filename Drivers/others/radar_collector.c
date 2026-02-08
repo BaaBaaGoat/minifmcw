@@ -14,7 +14,7 @@ volatile uint8_t adc_done;
 
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc){
 	adc_done = 1;
-	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_RESET);
+//	HAL_GPIO_WritePin(PA_EN_GPIO_Port,PA_EN_Pin,GPIO_PIN_RESET);
 }
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if(htim->Instance == TIM1){
@@ -24,26 +24,23 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 // 初始化雷达采集器
 void radar_collector_init(void)
 {
+	  ARW621_SetAtten_PLL(3);
+	  ARW621_SetAtten_PA(0);
     // 初始化LMX2491锁相环
     init_LMX2491();
-    
+		set_CW_frequency_LMX2491(5.45e9);enable_CW_mode();
+    HAL_GPIO_WritePin(PA_EN_GPIO_Port, PA_EN_Pin, GPIO_PIN_SET);
+//		HAL_Delay(100);
+ //   HAL_GPIO_WritePin(PA_EN_GPIO_Port, PA_EN_Pin, GPIO_PIN_RESET);
+//	while(1);
     // 启动定时器
     HAL_TIM_Base_Start_IT(&htim1);
     HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
     HAL_TIM_Base_Start(&htim6);
     
-    // 配置扫频参数：起始频率5.3GHz，结束频率5.5GHz，上升时间10ms，下降时间100us
-    setup_ramp_0(5.3e9, 5.5e9, 10000, 100);
-    
-    // 使能扫频模式
-    enable_sweep_mode();
-    
-    // 设置衰减器
-    ARW621_SetAtten(0);
-    
-    // 复位ATT_CS引脚
-    HAL_GPIO_WritePin(ATT_CS_GPIO_Port, ATT_CS_Pin, GPIO_PIN_RESET);
-    
+
+//  配置扫频参数：起始频率5.3GHz，结束频率5.5GHz，上升时间10ms，下降时间100us
+    setup_ramp_0(5.25e9, 5.75e9, 10000, 100);enable_sweep_mode();
     // 初始化完成标志
     adc_done = 0;
 }

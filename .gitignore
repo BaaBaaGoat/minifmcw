@@ -4,3 +4,8 @@
 /upper/*.json
 
 /upper/output
+*.DAT
+*.mat
+*.bin
+*.rar
+*.json
