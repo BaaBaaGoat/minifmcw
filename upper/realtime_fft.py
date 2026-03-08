@@ -53,7 +53,7 @@ class SerialFFTPlotter:
         self.ax2.set_ylabel('幅度')
         self.ax2.grid(True)
         #self.ax2.set_xlim(0, 32768)
-        self.ax2.set_xlim(0, 32768)
+        self.ax2.set_xlim(0, SAMPLE_COUNT//2)
         #self.ax2.set_xlim(0, 32768*0.183)
         self.ax2.set_ylim(1, 1e7)
         # 设置ax2为对数坐标（y轴对数坐标，适合FFT频谱展示）
@@ -81,15 +81,15 @@ class SerialFFTPlotter:
                 new_data = self.ser.read(self.ser.in_waiting)
                 self.rx_buffer.extend(new_data)
                 
-                # # 限制缓冲区大小，避免内存溢出
-                # if len(self.rx_buffer) > self.rx_buffer_max_size:
-                #     # 如果缓冲区太大，尝试找到最近的帧头
-                #     header_pos = self.find_frame_header(self.rx_buffer[-self.rx_buffer_max_size:])
-                #     if header_pos >= 0:
-                #         self.rx_buffer = self.rx_buffer[-self.rx_buffer_max_size + header_pos:]
-                #     else:
-                #         # 如果找不到帧头，清空缓冲区
-                #         self.rx_buffer = bytearray()
+                # 限制缓冲区大小，避免内存溢出
+                if len(self.rx_buffer) > self.rx_buffer_max_size:
+                    # 如果缓冲区太大，尝试找到最近的帧头
+                    header_pos = self.find_frame_header(self.rx_buffer[-self.rx_buffer_max_size:])
+                    if header_pos >= 0:
+                        self.rx_buffer = self.rx_buffer[-self.rx_buffer_max_size + header_pos:]
+                    else:
+                        # 如果找不到帧头，清空缓冲区
+                        self.rx_buffer = bytearray()
             
             # 在缓冲区中查找帧头
             if len(self.rx_buffer) > DATA_SIZE+4:
@@ -138,13 +138,13 @@ class SerialFFTPlotter:
             return None, None
         
         # 去均值
-        data_demeaned = data - np.mean(data)
-        print(data_demeaned[:10])
-        data_demeaned=data_demeaned[500:-500]
+        data_demeaned = data - np.mean(data[80:-80])
+        data_demeaned[:80]=0;
+        data_demeaned[-80:]=0;
         # 可选：应用窗函数
         
         # 计算FFT并取幅度
-        fft_result = np.fft.fft(data_demeaned.copy() * np.hanning(len(data_demeaned)), 65536)
+        fft_result = np.fft.fft(data_demeaned.copy() * np.hanning(len(data_demeaned)), 16384)
         fft_magnitude = np.abs(fft_result)
         
         return data_demeaned, fft_magnitude

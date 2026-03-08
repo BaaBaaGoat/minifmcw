@@ -35,7 +35,7 @@ float radar_static[8193*2];
 float radar_ampl[8192];
 float radar_ampl2[8192];
 float distcoe,speedcoe;// 1个fft 下标等于多少距离
-
+float dist_filted;
 float radar_value[2]={0,0};
 float radar_dist,radar_speed;
 float radar_power[2]={0,0};
@@ -60,7 +60,7 @@ void acquisition_init(){
 	float dFdT = (PLL_FSTOP-PLL_FSTART) / (PLL_RAMPTIME_US/1e6);
 	float time = freq / dFdT;
 	distcoe = time * 1.5e8;
-	speedcoe = 3e8 * ADC_FSPS / ((PLL_FSTART+PLL_FSTART) * RADAR_SAMPLE_COUNT);
+	speedcoe = 3e8 * ADC_FSPS / ((PLL_FSTART+PLL_FSTOP) * RADAR_SAMPLE_COUNT);
 	for(int i=0;i<100;i++)GAUSSTABLE[i]=exp(-0.1*i);
 }
 
@@ -176,10 +176,10 @@ void acquisition(){
 			memmove(radar_speed_filter,radar_speed_filter+1,2*4);
 			radar_dist_filter[2]= radar_dist;
 			radar_speed_filter[2]= radar_speed;
-			float dist_filted=medfilt3(radar_dist_filter),speed_filted=medfilt3(radar_speed_filter);
+			float dist_med=medfilt3(radar_dist_filter),speed_med=medfilt3(radar_speed_filter);
 		  // 互补滤波
 			float coe = 1/(COMPLEMENTARY_FILTER_TimeCoe_SEC * RADAR_FRAMERATE);
-			dist_filted = dist_filted *coe + (dist_filted+speed_filted/RADAR_FRAMERATE)*(1-coe);
+			dist_filted = dist_med *coe + (dist_filted+speed_med/RADAR_FRAMERATE)*(1-coe);
 			
 			
 			uint8_t signal_quality = 100.0 * MIN(radar_power[0],radar_power[1]);
@@ -200,7 +200,7 @@ void acquisition(){
 			);
 			uint8_t buffer[MAVLINK_MAX_PACKET_LEN];
 			int len = mavlink_msg_to_send_buffer((uint8_t*)&msg, &mavmsg);
-			int len2 = sprintf(msg2, " %6d %3d %.2f %.2f\r\n",uwTick,signal_quality,dist_filted,speed_filted);
+			int len2 = sprintf(msg2, " %6d %3d %.2f %.2f\r\n",uwTick,signal_quality,dist_filted,speed_med);
 			HAL_UART_Transmit_DMA(&huart2, (uint8_t*)&msg, len);
 			HAL_UART_Transmit_DMA(&huart1, (uint8_t*)&msg2, len2);
 		}
