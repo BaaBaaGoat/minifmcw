@@ -5,11 +5,11 @@ from matplotlib.animation import FuncAnimation
 import struct
 
 # 串口配置
-COM_PORT = 'COM7'
+COM_PORT = 'COM26'
 BAUD_RATE = 921600
-SAMPLE_COUNT = 10000  # 每个数据包的样本数量
+SAMPLE_COUNT = 16384  # 每个数据包的样本数量
 DATA_SIZE = SAMPLE_COUNT * 2  # 数据大小（字节）：10000个uint16 = 20000字节
-FRAME_HEADER = bytes([0xDE, 0xAD, 0xBE, 0xEF])  # 帧头：DEADBEEF
+FRAME_HEADER = bytes([0xFA,0xCE,0x5B,0x00,0xB8,0xA9,0xF5,0x00])  # 帧头：DEADBEEF
 
 class SerialFFTPlotter:
     def __init__(self):

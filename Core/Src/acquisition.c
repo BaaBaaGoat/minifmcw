@@ -5,6 +5,7 @@
 #include "fft_tables.h"
 #include "string.h"
 #include "stdio.h"
+#include "usbd_cdc_if.h"
 
 
 #include <common/mavlink.h>
@@ -41,7 +42,13 @@ float radar_power[2]={0,0};
 float GAUSSTABLE[100];
 char msg[MAVLINK_MAX_PACKET_LEN];
 char msg2[100];
-static uint16_t adcbuf2[16384];
+
+struct{
+	uint32_t header[2];
+	uint16_t buffer[16384];
+} usb_buffer={{0x5BCEFA,0xF5A9B8},{0xFFFFFF}};
+
+static uint16_t* adcbuf2=usb_buffer.buffer;
 
 
 static int rolling = 0;
@@ -57,9 +64,10 @@ void acquisition_init(){
 	for(int i=0;i<100;i++)GAUSSTABLE[i]=exp(-0.1*i);
 }
 
-float MIN(float x,float y){
-	if(x>y)return y;else return x;
-}
+//float MIN(float x,float y){
+//	if(x>y)return y;else return x;
+//}
+
 float medfilt3(float x[3]){
 	// 冒泡排序取第二个
 	// 循环展开吃满流水线
@@ -85,6 +93,7 @@ void acquisition(){
 		if(radar_done){
 			radar_done=0;
 			memcpy(adcbuf2,adcbuf[1-adcbuf_Writing],16384*2);
+			//CDC_Transmit_FS((void*)&usb_buffer,sizeof(usb_buffer));
 			rolling = rolling - rolling%2;
 			
 			for(int direction=0;direction<2;direction++){
