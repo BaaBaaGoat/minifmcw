@@ -81,7 +81,7 @@
           </BeforeMake>
           <AfterMake>
             <RunUserProg1>0</RunUserProg1>
-            <RunUserProg2>0</RunUserProg2>
+            <RunUserProg2>1</RunUserProg2>
             <UserProg1Name></UserProg1Name>
             <UserProg2Name></UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
@@ -313,7 +313,7 @@
           </ArmAdsMisc>
           <Cads>
             <interw>1</interw>
-            <Optim>4</Optim>
+            <Optim>1</Optim>
             <oTime>0</oTime>
             <SplitLS>0</SplitLS>
             <OneElfS>1</OneElfS>
@@ -393,31 +393,6 @@
         <Group>
           <GroupName>Application/User/Core</GroupName>
           <Files>
-            <File>
-              <FileName>acquisition.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Core\Src\acquisition.c</FilePath>
-            </File>
-            <File>
-              <FileName>acquisition.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Core\Inc\acquisition.h</FilePath>
-            </File>
-            <File>
-              <FileName>arm_cortexM7lfsp_math.lib</FileName>
-              <FileType>4</FileType>
-              <FilePath>..\Drivers\CMSIS\DSP\Lib\ARM\arm_cortexM7lfsp_math.lib</FilePath>
-            </File>
-            <File>
-              <FileName>fft_tables.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Core\Src\fft_tables.c</FilePath>
-            </File>
-            <File>
-              <FileName>fft16384.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\fft16384.c</FilePath>
-            </File>
             <File>
               <FileName>main.c</FileName>
               <FileType>1</FileType>
@@ -858,10 +833,22 @@
               <FileType>1</FileType>
               <FilePath>..\Drivers\others\radar_collector.c</FilePath>
             </File>
+            <File>
+              <FileName>VL53L0X.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\others\VL53L0X.c</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L0X.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\others\VL53L0X.h</FilePath>
+            </File>
+            <File>
+              <FileName>AT7456E.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\others\AT7456E.c</FilePath>
+            </File>
           </Files>
-        </Group>
-        <Group>
-          <GroupName>mavlink</GroupName>
         </Group>
         <Group>
           <GroupName>Application/User/USB_DEVICE/App</GroupName>
@@ -1530,6 +1517,31 @@
                   </Cads>
                 </FileArmAds>
               </FileOption>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>DSP</GroupName>
+          <Files>
+            <File>
+              <FileName>arm_cortexM7lfsp_math.lib</FileName>
+              <FileType>4</FileType>
+              <FilePath>..\Drivers\CMSIS\DSP\Lib\ARM\arm_cortexM7lfsp_math.lib</FilePath>
+            </File>
+            <File>
+              <FileName>fft_tables.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Src\fft_tables.c</FilePath>
+            </File>
+            <File>
+              <FileName>radar_parse.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Src\radar_parse.c</FilePath>
+            </File>
+            <File>
+              <FileName>fft16384.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Src\fft16384.c</FilePath>
             </File>
           </Files>
         </Group>

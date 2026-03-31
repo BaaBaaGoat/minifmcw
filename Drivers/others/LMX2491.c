@@ -151,66 +151,7 @@ void init_LMX2491(void)
 
 
 
-// first set up Ramp 0 and Ramp 1
-void enable_sweep_mode(void)
-{
-	send_LMX2491(58,0x11);
-}
 
-void enable_CW_mode(void)
-{
-	send_LMX2491(58,0x10); // disable sweep settings - CW mode
-}
-
-void set_CW_frequency_LMX2491(float frequency)
-{
-		float f = frequency / 5e6;
-		int integer = f;
-	
-	
-    send_LMX2491(17,(integer>>8) &0xff);
-    send_LMX2491(16,(integer)    &0xff);
-	
-	
-		f-=integer;
-		f*=16777216;
-		integer = f;
-    send_LMX2491(21,(integer>>16)&0xff);
-    send_LMX2491(20,(integer>>8) &0xff);
-    send_LMX2491(19,(integer)    &0xff);
-    return ;
-}
-
-void setup_ramp_0(float F_start, float F_stop, float ramp_up_length_us,float ramp_down_length_us)
-{
-	set_CW_frequency_LMX2491(F_start);
-	uint32_t sweeptime_up = 5 * ramp_up_length_us;
-	uint32_t sweeptime_down = 5 * ramp_down_length_us;
-	
-	
-	float f_step = 16777216.0 * (F_stop - F_start)/5e6;
-	int32_t sweepstep_up = f_step / sweeptime_up;
-	int32_t sweepstep_down = -f_step / sweeptime_down;
-	
-
-	send_LMX2491(91,(sweeptime_up>>8) & 0xFF);
-	send_LMX2491(90,(sweeptime_up) & 0xFF);
-	send_LMX2491(105,(sweeptime_down>>8) & 0xFF);
-	send_LMX2491(104,(sweeptime_down) & 0xFF);
-	
-	send_LMX2491(89,(sweepstep_up>>24) & 0x3F);
-	send_LMX2491(88,(sweepstep_up>>16) & 0xFF);
-	send_LMX2491(87,(sweepstep_up>>8) & 0xFF);
-	send_LMX2491(86,(sweepstep_up) & 0xFF);
-	
-	send_LMX2491(103,(sweepstep_down>>24) & 0x3F);
-	send_LMX2491(102,(sweepstep_down>>16) & 0xFF);
-	send_LMX2491(101,(sweepstep_down>>8) & 0xFF);
-	send_LMX2491(100,(sweepstep_down) & 0xFF);
-	
-}
-// print_result 1 = true, 0 = false
-// output 0 - OK (LOCKED), 1 - ERROR (UNLOCKED)
 int read_lock_status_LMX2491(char print_result)
 {
 	return HAL_GPIO_ReadPin(PLL_MOD_GPIO_Port,PLL_MOD_Pin);

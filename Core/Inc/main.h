@@ -75,6 +75,18 @@ void Error_Handler(void);
 #define PLL_EN_GPIO_Port GPIOD
 #define PLL_CS_Pin GPIO_PIN_12
 #define PLL_CS_GPIO_Port GPIOD
+#define PMW3901_RST_Pin GPIO_PIN_15
+#define PMW3901_RST_GPIO_Port GPIOA
+#define PMW3901_MOTION_Pin GPIO_PIN_0
+#define PMW3901_MOTION_GPIO_Port GPIOD
+#define VL53_GPIO1_Pin GPIO_PIN_5
+#define VL53_GPIO1_GPIO_Port GPIOB
+
+
+#define AT7456_RESET_Pin GPIO_PIN_8
+#define AT7456_RESET_GPIO_Port GPIOB
+#define AT7456_CS_Pin GPIO_PIN_9
+#define AT7456_CS_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
