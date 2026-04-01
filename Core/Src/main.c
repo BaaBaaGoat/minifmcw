@@ -31,13 +31,9 @@
 #include <stdarg.h>
 #include "VL53L0X.h"
 #include "AT7456E.h"
+#include "mavlink_parser.h"
 
 
-#include <common/mavlink.h>
-#include <common/common.h>
-#include <common/mavlink_msg_distance_sensor.h>
-const float quaternion[4]={0,0,0,0};// 天线用安装角度常量而非四元数定义方向
-const float fov = 30*3.14/180; // HFSS给出的天线first null beamwidth
 
 /* USER CODE END Includes */
 
@@ -130,6 +126,7 @@ void radar_laser_fusion(float* dist_final,int* quality_final,MAV_DISTANCE_SENSOR
 }
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
 	if (huart->Instance == USART2) {
+		OnMavlink(FMU_Rx,Size);
 		// 重新启动接收
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
 	}
@@ -204,7 +201,6 @@ int main(void)
   VL53L0X_startContinuous(&myTOFsensor1, 0);
 	
 	AT7456E_Init();
-	AT7456E_Flush();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -222,25 +218,12 @@ int main(void)
 			MAV_DISTANCE_SENSOR mode;
 			
 			radar_laser_fusion(&dist_final,&quality_final,&mode);
-			char msg[MAVLINK_MAX_PACKET_LEN];
-			mavlink_message_t mavmsg;
-			mavlink_msg_distance_sensor_pack(
-				1, 
-				MAV_COMP_ID_PERIPHERAL,
-				&mavmsg,
-				uwTick, 
-				50,
-				50000, 
-				dist_final*100, 
-				mode, MAV_COMP_ID_PERIPHERAL, 
-				MAV_SENSOR_ROTATION_PITCH_270, UINT8_MAX,
-				fov,fov,
-				quaternion, 
-				quality_final
-			);
-			uint8_t buffer[MAVLINK_MAX_PACKET_LEN];
-			int len = mavlink_msg_to_send_buffer((uint8_t*)&msg, &mavmsg);
-			HAL_UART_Transmit_DMA(&huart2, (uint8_t*)&msg, len);
+			commit_distsensor(dist_final,quality_final,mode);
+			
+			static int rolling;rolling++;
+			for(int i=0;i<450;i++)VRAM[i]=i+rolling;
+			
+			AT7456E_Flush();
 
 		}
     /* USER CODE END WHILE */

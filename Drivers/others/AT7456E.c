@@ -2,7 +2,7 @@
 #include "main.h"
 
 extern SPI_HandleTypeDef hspi1;
-uint16_t VRAM[451];
+uint16_t VRAM[481];
 static uint8_t SPI_read(uint8_t addr){
 	uint8_t wbuf[2];
 	uint8_t rbuf[2];
@@ -23,7 +23,7 @@ static void SPI_write(uint8_t addr,uint8_t data){
 }
 
 void AT7456E_Init(){
-	for(int i=0;i<450;i++)VRAM[i]=i;
+	
 	
 	
 	HAL_GPIO_WritePin(AT7456_RESET_GPIO_Port,AT7456_RESET_Pin,GPIO_PIN_SET);
@@ -42,13 +42,15 @@ void AT7456E_Init(){
 }
 
 void AT7456E_Flush(){
-	static uint16_t rbuf2[451];
-	VRAM[450] = 65535;
+	static uint16_t rbuf2[481];
+	VRAM[480] = 65535;
 	SPI_write(0x05,0);//DMAH
 	SPI_write(0x06,0);//DMAL
 	SPI_write(0x04,0x01);
 	
   HAL_GPIO_WritePin(AT7456_CS_GPIO_Port, AT7456_CS_Pin, GPIO_PIN_RESET);
-  HAL_SPI_TransmitReceive(&hspi1,(void*) VRAM, (void*)rbuf2, 902, 1000);
+  HAL_SPI_TransmitReceive_DMA(&hspi1,(void*) VRAM, (void*)rbuf2, 962);
+}
+void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi){
   HAL_GPIO_WritePin(AT7456_CS_GPIO_Port, AT7456_CS_Pin, GPIO_PIN_SET);
 }

@@ -5,7 +5,7 @@ from matplotlib.animation import FuncAnimation
 import struct
 
 # 串口配置
-COM_PORT = 'COM26'
+COM_PORT = 'COM30'
 BAUD_RATE = 921600
 SAMPLE_COUNT = 16384  # 每个数据包的样本数量
 DATA_SIZE = SAMPLE_COUNT * 2  # 数据大小（字节）：10000个uint16 = 20000字节

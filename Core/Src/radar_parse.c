@@ -21,8 +21,7 @@ extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart2;
 extern TIM_HandleTypeDef htim1;
 volatile uint16_t debug_time[100];
-
-uint16_t adcbuf2[RADAR_SAMPLE_COUNT];
+static uint16_t adcbuf2[RADAR_SAMPLE_COUNT];
 static float fft_in[RADAR_SAMPLE_COUNT/2];
 static float radar_data[RADAR_SAMPLE_COUNT+2];
 static float radar_ampl[RADAR_SAMPLE_COUNT/2];
@@ -73,7 +72,7 @@ void radar_parse(){
 		if(radar_done){
 			radar_done=0;
 			memcpy(adcbuf2,adcbuf[1-adcbuf_Writing],16384*2);
-			
+			//CDC_Transmit_FS((void*)&usb_buffer,sizeof(usb_buffer));
 			for(int direction=0;direction<2;direction++){
 				for(int i=0;i<8192;i++){
 					fft_in[i]=adcbuf2[i+direction*8192];
@@ -143,15 +142,18 @@ void radar_parse(){
 			if(radar_dist<0)radar_dist=0;
 			static float radar_dist_filter[3]={0,0,0};
 			static float radar_speed_filter[3]={0,0,0};
+			static float signal_quality_filter[3]={0,0,0};
 			memmove(radar_dist_filter,radar_dist_filter+1,2*4);
 			memmove(radar_speed_filter,radar_speed_filter+1,2*4);
+			memmove(signal_quality_filter,signal_quality_filter+1,2*4);
 			radar_dist_filter[2]= radar_dist;
 			radar_speed_filter[2]= radar_speed;
+			signal_quality_filter[2] = 100.0 * MIN(radar_power[0],radar_power[1]);
 			float dist_med=medfilt3(radar_dist_filter),speed_med=medfilt3(radar_speed_filter);
 		  // 互补滤波
 			float coe = 1/(COMPLEMENTARY_FILTER_TimeCoe_SEC * RADAR_FRAMERATE);
 			dist_filted = dist_med *coe + (dist_filted+speed_med/RADAR_FRAMERATE)*(1-coe);
-			signal_quality = 100.0 * MIN(radar_power[0],radar_power[1]);
+			signal_quality=medfilt3(signal_quality_filter);
 			radar_result_ready=1;
 		}
 }
