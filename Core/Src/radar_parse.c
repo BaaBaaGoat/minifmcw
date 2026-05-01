@@ -12,7 +12,6 @@
 #define FILTCOE2 0.1     // 距离门深度 距离门以外的乘以这个系数 实验确定值
 #define DISTCAL -0.25     // 距离固定偏差校准值 实验确定值 
 
-const float RADAR_FRAMERATE =30; // radar_done频率 
 const float COMPLEMENTARY_FILTER_TimeCoe_SEC =0.1;  // 互补滤波时间常数 高度阶跃(如飞跃大楼)后响应的时间常数
 
 // MAVLINK输出固定字段值

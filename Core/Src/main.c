@@ -139,7 +139,7 @@ void radar_laser_fusion(float* dist_final,int* quality_final,MAV_DISTANCE_SENSOR
 }
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
 	if (huart->Instance == USART2) {
-		OnMavlink(FMU_Rx,Size);
+		//OnMavlink(FMU_Rx,Size);
 		// 重新启动接收
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
 	}
@@ -205,7 +205,7 @@ int main(void)
 	radar_parse_init();
 	HAL_UARTEx_ReceiveToIdle_DMA(&huart1, DEBUG_Rx, sizeof(DEBUG_Rx));
 	HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
-	
+	HAL_UART_Transmit(&huart1,"Baa~~",5,100);
 	
   VL53L0X_init(&myTOFsensor1);
   VL53L0X_setSignalRateLimit(&myTOFsensor1, 0.1);
@@ -219,8 +219,9 @@ int main(void)
   /* USER CODE BEGIN WHILE */
 	while (1) 
   {
-		static uint32_t osd_last_tick = 0;
 		
+		static uint32_t lockstate = 0;
+		lockstate = read_lock_status_LMX2491();
 		radar_parse();
 		if(radar_result_ready){
 			radar_result_ready=0;
@@ -558,9 +559,9 @@ static void MX_TIM1_Init(void)
 
   /* USER CODE END TIM1_Init 1 */
   htim1.Instance = TIM1;
-  htim1.Init.Prescaler = 95;
+  htim1.Init.Prescaler = 119;// 1MHz定时器基准频率
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim1.Init.Period = 41666; // 30hz
+  htim1.Init.Period = (1000000U / RADAR_FRAMERATE) - 1; // timer period derived from RADAR_FRAMERATE
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim1.Init.RepetitionCounter = 0;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -585,7 +586,7 @@ static void MX_TIM1_Init(void)
     Error_Handler();
   }
   sConfigOC.OCMode = TIM_OCMODE_PWM1;
-  sConfigOC.Pulse = 50;
+  sConfigOC.Pulse = 10;
   sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
   sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH;
   sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;

@@ -1,6 +1,20 @@
 #include "main.h"
+#include "radar_collector.h"
 extern SPI_HandleTypeDef hspi1;
-long long R_FREQ = 20e6; //reference frequency in kHz - only in CW mode
+
+// PLL reference clock 5MHz
+#define PLL_REF_FREQ_HZ  5000000U
+
+// Register values computed at init from radar_collector.h parameters:
+//   ramp0_len = PLL_RAMPTIME_US * PLL_REF_FREQ_HZ / 1e6
+//   ramp0_inc = (PLL_FSTOP - PLL_FSTART) * 2^24 / (ramp0_len * PLL_REF_FREQ_HZ)
+//   ramp1_inc = 0x1000000 - ramp0_inc  (24-bit two's complement, reverse sweep)
+//   pll_n     = PLL_FSTART / PLL_REF_FREQ_HZ
+static uint32_t ramp0_len;
+static uint32_t ramp1_len;
+static uint32_t ramp0_inc;
+static uint32_t ramp1_inc;
+static uint16_t pll_n;
 
 void send_LMX2491(unsigned int addr, unsigned int data)
 {
@@ -13,9 +27,17 @@ void send_LMX2491(unsigned int addr, unsigned int data)
 
 void init_LMX2491(void)
 {
+		// compute register values from sweep parameters
+		ramp0_len = (uint32_t)(PLL_RAMPTIME_US * (PLL_REF_FREQ_HZ / 1000000UL));
+		ramp1_len = ramp0_len;
+		ramp0_inc = (uint32_t)((PLL_FSTOP - PLL_FSTART) * 16777216ULL / ((uint64_t)ramp0_len * PLL_REF_FREQ_HZ));
+		ramp1_inc = (uint32_t)(0x1000000UL - ramp0_inc);
+		pll_n     = (uint16_t)(PLL_FSTART / PLL_REF_FREQ_HZ);
+
 		send_LMX2491(2,0x05);// power up, ignore CE, reset the device
 		HAL_Delay(10);
 		send_LMX2491(2,0x01);// reset off
+
 		send_LMX2491(141,0x00);
 		send_LMX2491(140,0x01);
 		send_LMX2491(139,0xF4);
@@ -59,19 +81,19 @@ void init_LMX2491(void)
 		send_LMX2491(101,0xC2);
 		send_LMX2491(100,0x8E);
 		send_LMX2491(99	,0x08);
-		send_LMX2491(98	,0xA0);
-		send_LMX2491(97	,0x00);
+		send_LMX2491(98	,(ramp1_len >> 8) & 0xFF);
+		send_LMX2491(97	,(ramp1_len >> 0) & 0xFF);
 		send_LMX2491(96	,0x3F);
-		send_LMX2491(95	,0xFF);
-		send_LMX2491(94	,0x60);
-		send_LMX2491(93	,0x00);
+		send_LMX2491(95	,(ramp1_inc >> 16) & 0xFF);
+		send_LMX2491(94	,(ramp1_inc >>  8) & 0xFF);
+		send_LMX2491(93	, ramp1_inc        & 0xFF);
 		send_LMX2491(92	,0x24);
-		send_LMX2491(91	,0xA0);
-		send_LMX2491(90	,0x00);
+		send_LMX2491(91	,(ramp0_len >> 8) & 0xFF);
+		send_LMX2491(90	,(ramp0_len >> 0) & 0xFF);
 		send_LMX2491(89	,0x00);
-		send_LMX2491(88	,0x00);
-		send_LMX2491(87	,0xA0);
-		send_LMX2491(86	,0x00);
+		send_LMX2491(88	,(ramp0_inc >> 16) & 0xFF);
+		send_LMX2491(87	,(ramp0_inc >>  8) & 0xFF);
+		send_LMX2491(86	, ramp0_inc        & 0xFF);
 		send_LMX2491(85	,0x00);
 		send_LMX2491(84	,0x00);
 		send_LMX2491(83	,0x00);
@@ -112,7 +134,7 @@ void init_LMX2491(void)
 		send_LMX2491(37	,0x10);
 		send_LMX2491(36	,0x0F);
 		send_LMX2491(35	,0x41);
-		send_LMX2491(34	,0x04);
+		send_LMX2491(34	,0x44);// lock tolerance 3ns
 		send_LMX2491(33	,0x20);
 		send_LMX2491(32	,0x00);
 		send_LMX2491(31	,0x32);
@@ -129,8 +151,8 @@ void init_LMX2491(void)
 		send_LMX2491(20	,0x00);
 		send_LMX2491(19	,0x00);
 		send_LMX2491(18	,0x4C);
-		send_LMX2491(17	,0x04);
-		send_LMX2491(16	,0x1A);
+		send_LMX2491(17	,(pll_n >> 8) & 0xFF);
+		send_LMX2491(16	,(pll_n >> 0) & 0xFF);
 		send_LMX2491(15	,0x00);
 		send_LMX2491(14	,0x00);
 		send_LMX2491(13	,0x00);
@@ -152,7 +174,7 @@ void init_LMX2491(void)
 
 
 
-int read_lock_status_LMX2491(char print_result)
+int read_lock_status_LMX2491()
 {
 	return HAL_GPIO_ReadPin(PLL_MOD_GPIO_Port,PLL_MOD_Pin);
 }
