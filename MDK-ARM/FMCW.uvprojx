@@ -844,11 +844,6 @@
               <FilePath>..\Drivers\others\VL53L0X.h</FilePath>
             </File>
             <File>
-              <FileName>AT7456E.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Drivers\others\AT7456E.c</FilePath>
-            </File>
-            <File>
               <FileName>mavlink_parser.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Core\Src\mavlink_parser.c</FilePath>

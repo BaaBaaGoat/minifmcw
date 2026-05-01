@@ -72,7 +72,14 @@ void radar_parse(){
 		if(radar_done){
 			radar_done=0;
 			memcpy(adcbuf2,adcbuf[1-adcbuf_Writing],16384*2);
-			//CDC_Transmit_FS((void*)&usb_buffer,sizeof(usb_buffer));
+			
+			static struct{
+				uint8_t header[8];
+				uint16_t data[16384];
+			} buffer;
+			memcpy(buffer.header,"\xFA\xCE\x5B\x00\xB8\xA9\xF5\x00",8);
+			memcpy(buffer.data,adcbuf[1-adcbuf_Writing],16384*2);
+			CDC_Transmit_FS((void*)&buffer,sizeof(buffer));
 			for(int direction=0;direction<2;direction++){
 				for(int i=0;i<8192;i++){
 					fft_in[i]=adcbuf2[i+direction*8192];

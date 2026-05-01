@@ -8,7 +8,7 @@ int battery_remaining;//百分比
 int current_battery;//电流 0.01A
 int voltage;        // 电压 mV
 int satellite_count;//卫星数量
-int gps_fix_type;   // ???
+int gps_fix_type;   // ＧＰＳ状态
 int radar_alt;      // 雷达高度/cm
 int radar_quality;  // 雷达信号质量0~100
 int rtk_alt;        // RTK高度 mm
@@ -96,5 +96,5 @@ void commit_distsensor(float dist_final,int quality_final,MAV_DISTANCE_SENSOR mo
 	);
 	uint8_t buffer[MAVLINK_MAX_PACKET_LEN];
 	int len = mavlink_msg_to_send_buffer((uint8_t*)&msg, &mavmsg);
-	HAL_UART_Transmit_DMA(&huart2, (uint8_t*)&msg, len);
+	HAL_UART_Transmit(&huart2, (uint8_t*)&msg, len,100);
 }

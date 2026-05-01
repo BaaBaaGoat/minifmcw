@@ -30,7 +30,6 @@
 #include "radar_parse.h"
 #include <stdarg.h>
 #include "VL53L0X.h"
-#include "AT7456E.h"
 #include "mavlink_parser.h"
 
 
@@ -62,6 +61,8 @@ DMA_HandleTypeDef hdma_i2c1_tx;
 
 SPI_HandleTypeDef hspi1;
 SPI_HandleTypeDef hspi3;
+DMA_HandleTypeDef hdma_spi1_rx;
+DMA_HandleTypeDef hdma_spi1_tx;
 DMA_HandleTypeDef hdma_spi3_rx;
 DMA_HandleTypeDef hdma_spi3_tx;
 
@@ -107,7 +108,19 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallbac
 void radar_laser_fusion(float* dist_final,int* quality_final,MAV_DISTANCE_SENSOR* mode){
 		*dist_final=dist_filted;
 		*quality_final = signal_quality;
-		int laserdist_mm = VL53L0X_readRangeContinuousMillimeters(&myTOFsensor1);
+		static int laserdist_history[5];
+		memmove(laserdist_history,laserdist_history+1,16);
+		laserdist_history[4] = VL53L0X_readRangeContinuousMillimeters(&myTOFsensor1);
+		uint8_t laser_stable = 1;
+		for(int i=0;i<4;i++){
+			if(laserdist_history[i] > 8000)laser_stable=0;
+		}
+		int laserdist_mm;
+		if(!laser_stable)laserdist_mm=8192;
+		else laserdist_mm=laserdist_history[4];
+	
+	
+	
 		*mode=MAV_DISTANCE_SENSOR_RADAR;
 		if(laserdist_mm < 1000){
 			*dist_final=laserdist_mm/1000.0;
@@ -200,15 +213,13 @@ int main(void)
   VL53L0X_setVcselPulsePeriod(&myTOFsensor1, VcselPeriodFinalRange, 14);
   VL53L0X_startContinuous(&myTOFsensor1, 0);
 	
-	AT7456E_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1) 
+	while (1) 
   {
-		
-		int len;
+		static uint32_t osd_last_tick = 0;
 		
 		radar_parse();
 		if(radar_result_ready){
@@ -219,13 +230,8 @@ int main(void)
 			
 			radar_laser_fusion(&dist_final,&quality_final,&mode);
 			commit_distsensor(dist_final,quality_final,mode);
-			
-			static int rolling;rolling++;
-			for(int i=0;i<450;i++)VRAM[i]=i+rolling;
-			
-			AT7456E_Flush();
-
 		}
+
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -788,6 +794,12 @@ static void MX_DMA_Init(void)
   /* DMA2_Stream0_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(DMA2_Stream0_IRQn);
+  /* DMA2_Stream1_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA2_Stream1_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA2_Stream1_IRQn);
+  /* DMA2_Stream2_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA2_Stream2_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA2_Stream2_IRQn);
 
 }
 
