@@ -1,5 +1,6 @@
 #include "main.h"
 #include "radar_collector.h"
+#include "fmcw_config.h"
 extern SPI_HandleTypeDef hspi1;
 
 // PLL reference clock 5MHz
@@ -27,12 +28,13 @@ void send_LMX2491(unsigned int addr, unsigned int data)
 
 void init_LMX2491(void)
 {
-		// compute register values from sweep parameters
+		// compute register values from sweep parameters (PLL freqs come from g_config)
 		ramp0_len = (uint32_t)(PLL_RAMPTIME_US * (PLL_REF_FREQ_HZ / 1000000UL));
 		ramp1_len = ramp0_len;
-		ramp0_inc = (uint32_t)((PLL_FSTOP - PLL_FSTART) * 16777216ULL / ((uint64_t)ramp0_len * PLL_REF_FREQ_HZ));
+		ramp0_inc = (uint32_t)((g_config.pll_fstop - g_config.pll_fstart) * 16777216ULL
+		                       / ((uint64_t)ramp0_len * PLL_REF_FREQ_HZ));
 		ramp1_inc = (uint32_t)(0x1000000UL - ramp0_inc);
-		pll_n     = (uint16_t)(PLL_FSTART / PLL_REF_FREQ_HZ);
+		pll_n     = (uint16_t)(g_config.pll_fstart / PLL_REF_FREQ_HZ);
 
 		send_LMX2491(2,0x05);// power up, ignore CE, reset the device
 		HAL_Delay(10);
@@ -134,7 +136,7 @@ void init_LMX2491(void)
 		send_LMX2491(37	,0x10);
 		send_LMX2491(36	,0x0F);
 		send_LMX2491(35	,0x41);
-		send_LMX2491(34	,0x44);// lock tolerance 3ns
+		send_LMX2491(34	,0xa4);// lock tolerance 18ns
 		send_LMX2491(33	,0x20);
 		send_LMX2491(32	,0x00);
 		send_LMX2491(31	,0x32);

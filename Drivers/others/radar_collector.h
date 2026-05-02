@@ -10,8 +10,6 @@
 #define RADAR_FRAMERATE     30U             // frame rate (Hz)
 
 // FMCW parameters
-#define PLL_FSTART          5250000000ULL   // sweep start frequency (Hz)
-#define PLL_FSTOP           5750000000ULL   // sweep stop frequency (Hz)
 #define ADC_FSPS            1000000U        // ADC sample rate (Hz)
 #define PLL_RAMPTIME_US     (RADAR_SAMPLE_COUNT * 1000000ULL / ADC_FSPS / 2)  // one-way sweep time (us)
 

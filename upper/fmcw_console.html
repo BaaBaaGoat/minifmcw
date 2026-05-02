@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FMCW Radar Console</title>
+<script src="plotly.min.js"></script>
+<style>
+  body { font-family: monospace; background:#1a1a1a; color:#e0e0e0; margin:16px; }
+  h2   { color:#4af; margin:0 0 12px; }
+  button { background:#333; color:#e0e0e0; border:1px solid #555; padding:6px 14px;
+           border-radius:4px; cursor:pointer; margin:2px; }
+  button:hover { background:#444; }
+  button:disabled { opacity:0.4; cursor:default; }
+  .section { border:1px solid #333; border-radius:6px; padding:12px; margin-bottom:14px; }
+  .section h3 { margin:0 0 10px; color:#adf; font-size:1em; }
+  label { display:inline-block; width:180px; color:#aaa; }
+  input[type=text], input[type=number], select {
+    background:#222; color:#e0e0e0; border:1px solid #444;
+    padding:4px 8px; border-radius:3px; width:180px;
+  }
+  .row  { margin:4px 0; }
+  #log  { background:#111; border:1px solid #333; height:140px; overflow-y:auto;
+          padding:8px; font-size:0.82em; border-radius:4px; }
+  .tag-dist { color:#4f8; } .tag-q { color:#fa4; } .tag-laser { color:#8af; }
+  .chart-wrap { background:#111; border:1px solid #333; border-radius:4px;
+                margin-top:10px; height:320px; }
+  /* Dual-range PLL freq slider */
+  .dual-range { position:relative; height:26px; width:300px; }
+  .dual-range-track { position:absolute; height:4px; background:#333;
+                      top:11px; left:0; right:0; border-radius:2px; }
+  .dual-range-fill  { position:absolute; height:4px; background:#4af;
+                      top:11px; border-radius:2px; pointer-events:none; }
+  .dual-range input[type=range] {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    -webkit-appearance:none; appearance:none; background:transparent;
+    pointer-events:none; margin:0; padding:0;
+  }
+  .dual-range input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; pointer-events:all;
+    width:16px; height:16px; border-radius:50%; cursor:pointer; border:2px solid #111;
+  }
+  #fstart-slider::-webkit-slider-thumb { background:#4af; }
+  #fstop-slider::-webkit-slider-thumb  { background:#fa4; }
+</style>
+</head>
+<body>
+<h2>FMCW Radar Console</h2>
+
+<div style="margin-bottom:10px">
+  <button id="btnConnect">Connect</button>
+  <button id="btnDisconnect" disabled>Disconnect</button>
+  <span id="connLabel" style="margin-left:12px;color:#888">Not connected</span>
+</div>
+
+<!-- Live measurement -->
+<div class="section">
+  <h3>Live Measurement</h3>
+  <div class="row"><label>Distance (m):</label>  <span id="val-dist"    class="tag-dist">—</span></div>
+  <div class="row"><label>Signal quality:</label> <span id="val-quality" class="tag-q">—</span></div>
+  <div class="row"><label>Laser (mm):</label>     <span id="val-laser"   class="tag-laser">—</span></div>
+  <div class="row"><label>PLL locked:</label>     <span id="val-pll">—</span></div>
+</div>
+
+<!-- Config -->
+<div class="section">
+  <h3>Configuration</h3>
+  <div class="row"><label>Serial baud:</label>
+    <input type="number" id="cfg-baud" value="921600"></div>
+  <div class="row"><label>Serial Direction:</label>
+    <select id="cfg-swap">
+      <option value="0">Normal</option>
+      <option value="1">Swapped</option>
+    </select></div>
+  <div class="row"><label>Protocol:</label>
+    <select id="cfg-proto">
+      <option value="0">0 — MAVLink (PX4)</option>
+      <option value="1">1 — MAVLink (APM)</option>
+      <option value="2">2 — MSP (BetaFlight)</option>
+      <option value="3">3 — TLV</option>
+    </select></div>
+  <div class="row">
+    <label>PLL Freq (MHz):</label>
+    <div style="display:inline-block;vertical-align:middle;">
+      <div style="margin-bottom:5px;font-size:0.9em">
+        <span id="fstart-label" style="color:#4af">5500</span>&thinsp;MHz
+        &nbsp;→&nbsp;
+        <span id="fstop-label" style="color:#fa4">5750</span>&thinsp;MHz
+        &ensp;<span id="bw-label" style="color:#777;font-size:0.85em">(250 MHz BW)</span>
+      </div>
+      <div class="dual-range">
+        <div class="dual-range-track"></div>
+        <div id="freq-fill" class="dual-range-fill"></div>
+        <input type="range" id="fstart-slider" min="5450" max="6000" value="5500" step="10">
+        <input type="range" id="fstop-slider"  min="5450" max="6000" value="5750" step="10">
+      </div>
+    </div>
+    <input type="hidden" id="cfg-fstart" value="5500000000">
+    <input type="hidden" id="cfg-fstop"  value="5750000000">
+  </div>
+  <div class="row"><label>Distance Correction/m:</label>
+    <input type="number" id="cfg-dcal" value="-0.25" step="0.01"></div>
+  <!-- hidden: algo params preserved across read/write but not shown -->
+  <input type="hidden" id="cfg-hp"  value="5.0">
+  <input type="hidden" id="cfg-fc"  value="12.0">
+  <input type="hidden" id="cfg-fc2" value="0.1">
+  <div style="margin-top:8px">
+    <button id="btnGetCfg">Read Config</button>
+    <button id="btnSetCfg">Write Config</button>
+    <button id="btnSaveCfg">Save to Flash</button>
+  </div>
+</div>
+
+<!-- Data capture -->
+<div class="section">
+  <h3>Data Capture</h3>
+  <button id="btnGetAmpl">Fetch FFT amplitude</button>
+  <button id="btnGetAdc">Fetch ADC buffer</button>
+  <div id="chart-main" class="chart-wrap"></div>
+</div>
+
+<!-- Log -->
+<div class="section">
+  <h3>Log</h3>
+  <div id="log"></div>
+  <button id="btnClearLog" style="margin-top:6px">Clear</button>
+</div>
+
+<script>
+'use strict';
+
+// ---- Protocol ----
+const MAGIC0 = 0xFE, MAGIC1 = 0xED;
+const CMD = {
+  REPORT:   0x01,
+  GET_CFG:  0x10, SET_CFG:  0x11, SAVE_CFG: 0x12, CFG_DATA: 0x13,
+  GET_ADC:  0x20, ADC_DATA: 0x21,
+  GET_AMPL: 0x22, AMPL_DATA:0x23,
+  ACK: 0x80, NACK: 0x81,
+};
+
+// ---- CRC8 poly 0x31 ----
+function crc8(bytes) {
+  let crc = 0;
+  for (const b of bytes) {
+    crc ^= b;
+    for (let i = 0; i < 8; i++)
+      crc = (crc & 0x80) ? ((crc << 1) ^ 0x31) & 0xFF : (crc << 1) & 0xFF;
+  }
+  return crc;
+}
+
+// ---- Packet builder ----
+function buildPacket(cmd, payload) {
+  payload = payload || new Uint8Array(0);
+  const len = payload.length;
+  const pkt = new Uint8Array(6 + len);
+  pkt[0] = MAGIC0; pkt[1] = MAGIC1; pkt[2] = cmd;
+  pkt[3] = len & 0xFF; pkt[4] = (len >> 8) & 0xFF;
+  pkt[5] = crc8([cmd, pkt[3], pkt[4]]);
+  pkt.set(payload, 6);
+  return pkt;
+}
+
+// ---- Distcoe: FFT bin → meters ----
+function getDistcoe() {
+  const bw    = Number(document.getElementById('cfg-fstop').value)
+              - Number(document.getElementById('cfg-fstart').value);
+  const dFdT  = bw / (8192 * 1e-6);
+  return (1e6 / 8192) / dFdT * 1.5e8;
+}
+
+// ---- Config encode/decode ----
+// Payload layout (40 bytes, matches usb_cfg_payload_t):
+//   [0-3]  usart2_baud  uint32
+//   [4]    usart2_swap  uint8  (0=Normal, 1=Swapped)
+//   [5]    _pad1        uint8
+//   [6]    protocol     uint8
+//   [7]    _pad         uint8
+//   [8-15] pll_fstart   uint64
+//   [16-23]pll_fstop    uint64
+//   [24]   highpass_coe float32
+//   [28]   filtcoe      float32
+//   [32]   filtcoe2     float32
+//   [36]   distcal      float32
+function encodeConfig() {
+  const buf = new ArrayBuffer(40);
+  const dv  = new DataView(buf);
+  dv.setUint32(0,  parseInt(document.getElementById('cfg-baud').value),  true);
+  dv.setUint8(4,   parseInt(document.getElementById('cfg-swap').value));
+  dv.setUint8(5,   0);
+  dv.setUint8(6,   parseInt(document.getElementById('cfg-proto').value));
+  dv.setUint8(7,   0);
+  dv.setBigUint64(8,  BigInt(document.getElementById('cfg-fstart').value), true);
+  dv.setBigUint64(16, BigInt(document.getElementById('cfg-fstop').value),  true);
+  dv.setFloat32(24, parseFloat(document.getElementById('cfg-hp').value),   true);
+  dv.setFloat32(28, parseFloat(document.getElementById('cfg-fc').value),   true);
+  dv.setFloat32(32, parseFloat(document.getElementById('cfg-fc2').value),  true);
+  dv.setFloat32(36, parseFloat(document.getElementById('cfg-dcal').value), true);
+  return new Uint8Array(buf);
+}
+function decodeConfig(bytes) {
+  if (bytes.length < 40) return;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  document.getElementById('cfg-baud').value  = dv.getUint32(0, true);
+  document.getElementById('cfg-swap').value  = dv.getUint8(4);
+  document.getElementById('cfg-proto').value = dv.getUint8(6);
+  document.getElementById('cfg-fstart').value = dv.getBigUint64(8,  true).toString();
+  document.getElementById('cfg-fstop').value  = dv.getBigUint64(16, true).toString();
+  document.getElementById('cfg-hp').value     = dv.getFloat32(24, true).toFixed(2);
+  document.getElementById('cfg-fc').value     = dv.getFloat32(28, true).toFixed(2);
+  document.getElementById('cfg-fc2').value    = dv.getFloat32(32, true).toFixed(3);
+  document.getElementById('cfg-dcal').value   = dv.getFloat32(36, true).toFixed(3);
+  if (window.syncSliderFromInputs) syncSliderFromInputs();
+}
+
+// ---- Plotly chart helpers ----
+const PLOTLY_LAYOUT_BASE = {
+  paper_bgcolor: '#111', plot_bgcolor: '#111',
+  font: { color: '#ccc', family: 'monospace', size: 11 },
+  margin: { t: 30, r: 20, b: 50, l: 60 },
+  legend: { bgcolor: '#1a1a1a', bordercolor: '#444', borderwidth: 1 },
+  xaxis: { gridcolor: '#2a2a2a', zerolinecolor: '#444', color: '#aaa' },
+  yaxis: { gridcolor: '#2a2a2a', zerolinecolor: '#444', color: '#aaa' },
+  hovermode: 'x unified',
+};
+
+let chartInit = false;
+const CHART_DIV = 'chart-main';
+const CHART_CFG = { scrollZoom: true, displayModeBar: true,
+                    modeBarButtonsToRemove: ['select2d','lasso2d'],
+                    responsive: true };
+
+function chartUpdate(traces, layout) {
+  if (!chartInit) {
+    Plotly.newPlot(CHART_DIV, traces, layout, CHART_CFG);
+    chartInit = true;
+  } else {
+    Plotly.react(CHART_DIV, traces, layout, CHART_CFG);
+  }
+}
+
+function plotAmpl(ampl0, ampl1) {
+  const N     = ampl0.length;
+  const dc    = getDistcoe();
+  const xDist = Array.from({length: N}, (_, i) => +(i * dc).toFixed(3));
+  chartUpdate([
+    { x: xDist, y: Array.from(ampl0), name: 'Dir 0 (up)',
+      type: 'scattergl', mode: 'lines', line: { color: '#4af', width: 1 } },
+    { x: xDist, y: Array.from(ampl1), name: 'Dir 1 (down)',
+      type: 'scattergl', mode: 'lines', line: { color: '#fa4', width: 1 } },
+  ], Object.assign({}, PLOTLY_LAYOUT_BASE, {
+    title: { text: 'FFT Amplitude', font: { color: '#adf', size: 13 } },
+    xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis,
+           { title: 'Distance (m)', tickformat: '.1f' }),
+    yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis,
+           { title: 'Normalised amplitude' }),
+  }));
+}
+
+function plotAdc(adcData) {
+  const N = 8192, TRIM = 20, len = N - 2 * TRIM;
+  function trimDc(off) {
+    let sum = 0;
+    for (let i = TRIM; i < N - TRIM; i++) sum += adcData[off + i];
+    const mean = sum / len;
+    return Array.from({length: len}, (_, i) => adcData[off + TRIM + i] - mean);
+  }
+  const x = Array.from({length: len}, (_, i) => TRIM + i);
+  chartUpdate([
+    { x, y: trimDc(0), name: 'Dir 0 (up)',
+      type: 'scattergl', mode: 'lines', line: { color: '#4af', width: 1 } },
+    { x, y: trimDc(N), name: 'Dir 1 (down)',
+      type: 'scattergl', mode: 'lines', line: { color: '#fa4', width: 1 } },
+  ], Object.assign({}, PLOTLY_LAYOUT_BASE, {
+    title: { text: 'Raw ADC (DC removed, ±20 trimmed)', font: { color: '#adf', size: 13 } },
+    xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { title: 'Sample index' }),
+    yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis, { title: 'Amplitude (counts)' }),
+  }));
+}
+
+// ---- AMPL two-step fetch state ----
+let amplDir0 = null;
+let amplFetching = false;
+
+// ---- Packet handler ----
+function handlePacket(cmd, pay) {
+  switch (cmd) {
+    case CMD.REPORT: {
+      if (pay.length < 9) break;
+      const dv   = new DataView(pay.buffer, pay.byteOffset);
+      const dist = dv.getFloat32(0, true).toFixed(3);
+      const qual = dv.getUint8(4);
+      const las  = dv.getInt32(5, true);
+      const pll  = pay.length >= 10 ? dv.getUint8(9) : -1;
+      document.getElementById('val-dist').textContent    = dist + ' m';
+      document.getElementById('val-quality').textContent = qual + '%';
+      document.getElementById('val-laser').textContent   = las + ' mm';
+      const pllEl = document.getElementById('val-pll');
+      if (pll === -1) { pllEl.textContent = '—'; pllEl.style.color = ''; }
+      else if (pll)   { pllEl.textContent = 'Locked';   pllEl.style.color = '#4f8'; }
+      else            { pllEl.textContent = 'Unlocked'; pllEl.style.color = '#f55'; }
+      break;
+    }
+    case CMD.CFG_DATA:
+      decodeConfig(pay);
+      log('Config received (' + pay.length + ' bytes)');
+      break;
+    case CMD.ADC_DATA: {
+      if (pay.length < 16384 * 2) {
+        log('ADC data too short: ' + pay.length, true); break;
+      }
+      const adc = new Uint16Array(pay.buffer, pay.byteOffset, 16384);
+      plotAdc(adc);
+      log('ADC plotted (' + pay.length + ' bytes)');
+      break;
+    }
+    case CMD.AMPL_DATA: {
+      const N = 4096, expected = N * 4;
+      if (pay.length < expected) {
+        log('AMPL too short: ' + pay.length, true);
+        amplFetching = false; amplDir0 = null; break;
+      }
+      const dv   = new DataView(pay.buffer, pay.byteOffset);
+      const ampl = new Float32Array(N);
+      for (let i = 0; i < N; i++) ampl[i] = dv.getFloat32(i * 4, true);
+
+      if (amplDir0 === null) {
+        amplDir0 = ampl;
+        log('AMPL dir 0 OK — requesting dir 1…');
+        send(CMD.GET_AMPL, new Uint8Array([1]));
+      } else {
+        plotAmpl(amplDir0, ampl);
+        log('AMPL plotted (both directions)');
+        amplDir0 = null; amplFetching = false;
+        clearTimeout(amplTimeout);
+      }
+      break;
+    }
+    case CMD.ACK:  log('ACK'); break;
+    case CMD.NACK:
+      log('NACK', true);
+      amplFetching = false; amplDir0 = null;
+      clearTimeout(amplTimeout);
+      break;
+    default: log('Unknown CMD 0x' + cmd.toString(16), true);
+  }
+}
+
+// ---- RX parser ----
+const rx = { state: 'M0', cmd: 0, len: 0, payIdx: 0, pay: null };
+function rxByte(b) {
+  switch (rx.state) {
+    case 'M0':  if (b === MAGIC0) rx.state = 'M1'; break;
+    case 'M1':  rx.state = (b === MAGIC1) ? 'CMD' : 'M0'; break;
+    case 'CMD': rx.cmd = b; rx.state = 'L0'; break;
+    case 'L0':  rx.len = b; rx.state = 'L1'; break;
+    case 'L1':  rx.len |= (b << 8); rx.state = 'CRC'; break;
+    case 'CRC': {
+      const expected = crc8([rx.cmd, rx.len & 0xFF, (rx.len >> 8) & 0xFF]);
+      if (b !== expected) { rx.state = 'M0'; log('CRC mismatch', true); break; }
+      rx.pay    = new Uint8Array(rx.len);
+      rx.payIdx = 0;
+      if (rx.len === 0) { handlePacket(rx.cmd, rx.pay); rx.state = 'M0'; }
+      else rx.state = 'PAY';
+      break;
+    }
+    case 'PAY':
+      rx.pay[rx.payIdx++] = b;
+      if (rx.payIdx >= rx.len) { handlePacket(rx.cmd, rx.pay); rx.state = 'M0'; }
+      break;
+  }
+}
+
+// ---- Serial port ----
+let port = null, reader = null, writer = null;
+
+async function connect() {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    document.getElementById('btnConnect').disabled    = true;
+    document.getElementById('btnDisconnect').disabled = false;
+    document.getElementById('connLabel').textContent  = 'Connected';
+    document.getElementById('connLabel').style.color  = '#4f8';
+    log('Connected');
+    readLoop();
+  } catch (e) { log(e.message, true); }
+}
+
+async function disconnect() {
+  try {
+    if (reader) { await reader.cancel(); reader = null; }
+    if (writer) { writer.releaseLock(); writer = null; }
+    if (port)   { await port.close();   port   = null; }
+    document.getElementById('btnConnect').disabled    = false;
+    document.getElementById('btnDisconnect').disabled = true;
+    document.getElementById('connLabel').textContent  = 'Not connected';
+    document.getElementById('connLabel').style.color  = '#888';
+    log('Disconnected');
+  } catch (e) { log(e.message, true); }
+}
+
+async function readLoop() {
+  reader = port.readable.getReader();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      for (const b of value) rxByte(b);
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') log(e.message, true);
+  } finally { reader.releaseLock(); }
+}
+
+async function send(cmd, payload) {
+  if (!writer) { log('Not connected', true); return; }
+  await writer.write(buildPacket(cmd, payload));
+}
+
+// ---- Log ----
+function log(msg, isErr) {
+  const el   = document.getElementById('log');
+  const line = document.createElement('div');
+  line.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+  if (isErr) line.style.color = '#f55';
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ---- Button wiring ----
+document.getElementById('btnConnect').onclick    = connect;
+document.getElementById('btnDisconnect').onclick = disconnect;
+document.getElementById('btnClearLog').onclick   = () => document.getElementById('log').innerHTML = '';
+
+document.getElementById('btnGetCfg').onclick   = () => send(CMD.GET_CFG);
+document.getElementById('btnSetCfg').onclick   = () => send(CMD.SET_CFG, encodeConfig());
+document.getElementById('btnSaveCfg').onclick  = () => send(CMD.SAVE_CFG);
+
+document.getElementById('btnGetAdc').onclick   = () => send(CMD.GET_ADC);
+let amplTimeout = null;
+document.getElementById('btnGetAmpl').onclick  = () => {
+  if (!writer) { log('Not connected', true); return; }
+  if (amplFetching) { log('Fetch already in progress'); return; }
+  amplFetching = true; amplDir0 = null;
+  clearTimeout(amplTimeout);
+  amplTimeout = setTimeout(() => {
+    if (amplFetching) { amplFetching = false; amplDir0 = null; log('AMPL fetch timeout', true); }
+  }, 10000);
+  send(CMD.GET_AMPL, new Uint8Array([0]));
+};
+
+// ---- Dual-range PLL freq slider ----
+(function() {
+  const MIN = 5450, MAX = 6000, MIN_GAP = 110;
+  const sStart = document.getElementById('fstart-slider');
+  const sStop  = document.getElementById('fstop-slider');
+  const fill   = document.getElementById('freq-fill');
+  const lStart = document.getElementById('fstart-label');
+  const lStop  = document.getElementById('fstop-label');
+  const lBw    = document.getElementById('bw-label');
+  function pct(v) { return (v - MIN) / (MAX - MIN) * 100; }
+
+  function render(movedStart) {
+    let v0 = parseInt(sStart.value);
+    let v1 = parseInt(sStop.value);
+    if (v1 - v0 < MIN_GAP) {
+      if (movedStart) { v0 = Math.max(MIN, v1 - MIN_GAP); sStart.value = v0; }
+      else            { v1 = Math.min(MAX, v0 + MIN_GAP); sStop.value  = v1; }
+    }
+    fill.style.left  = pct(v0) + '%';
+    fill.style.width = (pct(v1) - pct(v0)) + '%';
+    lStart.textContent = v0;
+    lStop.textContent  = v1;
+    lBw.textContent    = '(' + (v1 - v0) + ' MHz BW)';
+    document.getElementById('cfg-fstart').value = v0 * 1000000;
+    document.getElementById('cfg-fstop').value  = v1 * 1000000;
+  }
+
+  sStart.addEventListener('input', () => render(true));
+  sStop.addEventListener('input',  () => render(false));
+  sStart.addEventListener('pointerdown', () => { sStart.style.zIndex = 6; sStop.style.zIndex = 4; });
+  sStop.addEventListener('pointerdown',  () => { sStop.style.zIndex  = 6; sStart.style.zIndex = 4; });
+  render(false);
+
+  window.syncSliderFromInputs = function() {
+    const v0 = Math.round(parseInt(document.getElementById('cfg-fstart').value) / 1000000 / 10) * 10;
+    const v1 = Math.round(parseInt(document.getElementById('cfg-fstop').value)  / 1000000 / 10) * 10;
+    sStart.value = Math.max(MIN, Math.min(MAX, v0));
+    sStop.value  = Math.max(MIN, Math.min(MAX, v1));
+    render(false);
+  };
+})();
+
+if (!('serial' in navigator))
+  log('Web Serial API not available — use Chrome (HTTPS or file://)', true);
+</script>
+</body>
+</html>

@@ -5,26 +5,29 @@
 #include "fft_tables.h"
 #include "string.h"
 #include "stdio.h"
-#include "usbd_cdc_if.h"
+#include "fmcw_config.h"
 
-#define HIGHPASS_COE 5.0 // 消除直流的滤波系数 实验确定值
-#define FILTCOE 12       // 距离门宽度 距离门以内的 乘以以这个为标准差的高斯窗 实验确定值
-#define FILTCOE2 0.1     // 距离门深度 距离门以外的乘以这个系数 实验确定值
-#define DISTCAL -0.25     // 距离固定偏差校准值 实验确定值 
+#ifndef MIN
+#define MIN(a,b) (((a) < (b)) ? (a) : (b))
+#endif
 
-const float COMPLEMENTARY_FILTER_TimeCoe_SEC =0.1;  // 互补滤波时间常数 高度阶跃(如飞跃大楼)后响应的时间常数
+#define HIGHPASS_COE (g_config.highpass_coe)
+#define FILTCOE      (g_config.filtcoe)
+#define FILTCOE2     (g_config.filtcoe2)
+#define DISTCAL      (g_config.distcal)
 
-// MAVLINK输出固定字段值
+const float COMPLEMENTARY_FILTER_TimeCoe_SEC = 0.1f;
 
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart2;
 extern TIM_HandleTypeDef htim1;
 volatile uint16_t debug_time[100];
-static uint16_t adcbuf2[RADAR_SAMPLE_COUNT];
+uint16_t adcbuf2[RADAR_SAMPLE_COUNT];
 static float fft_in[RADAR_SAMPLE_COUNT/2];
 static float radar_data[RADAR_SAMPLE_COUNT+2];
 static float radar_ampl[RADAR_SAMPLE_COUNT/2];
-static float distcoe,speedcoe;// 1个fft 下标等于多少距离
+float radar_ampl_saved[2][RADAR_SAMPLE_COUNT/2];
+static float distcoe,speedcoe;
 static float radar_value[2]={0,0};
 static float radar_dist,radar_speed;
 static float radar_power[2]={0,0};
@@ -35,13 +38,15 @@ uint8_t radar_result_ready;
 
 
 void radar_parse_init(){
-	//计算FFT Bin与距离的对应关系
-	float freq = ADC_FSPS /8192;
-	float dFdT = (PLL_FSTOP-PLL_FSTART) / (PLL_RAMPTIME_US/1e6);
+	// FFT bin to distance/speed conversion (PLL freqs from g_config)
+	float bw   = (float)(g_config.pll_fstop - g_config.pll_fstart);
+	float fctr = (float)(g_config.pll_fstart + g_config.pll_fstop);
+	float freq = ADC_FSPS / 8192.0f;
+	float dFdT = bw / (PLL_RAMPTIME_US / 1e6f);
 	float time = freq / dFdT;
-	distcoe = time * 1.5e8;
-	speedcoe = 3e8 * ADC_FSPS / ((PLL_FSTART+PLL_FSTOP) * RADAR_SAMPLE_COUNT);
-	for(int i=0;i<100;i++)GAUSSTABLE[i]=exp(-0.1*i);
+	distcoe  = time * 1.5e8f;
+	speedcoe = 3e8f * ADC_FSPS / (fctr * RADAR_SAMPLE_COUNT);
+	for(int i=0;i<100;i++)GAUSSTABLE[i]=expf(-0.1f*i);
 }
 
 
@@ -70,15 +75,7 @@ float medfilt3(float x[3]){
 void radar_parse(){
 		if(radar_done){
 			radar_done=0;
-			memcpy(adcbuf2,adcbuf[1-adcbuf_Writing],16384*2);
-			
-			static struct{
-				uint8_t header[8];
-				uint16_t data[16384];
-			} buffer;
-			memcpy(buffer.header,"\xFA\xCE\x5B\x00\xB8\xA9\xF5\x00",8);
-			memcpy(buffer.data,adcbuf[1-adcbuf_Writing],16384*2);
-			CDC_Transmit_FS((void*)&buffer,sizeof(buffer));
+			memcpy(adcbuf2,adcbuf[1-adcbuf_Writing],RADAR_SAMPLE_COUNT*2);
 			for(int direction=0;direction<2;direction++){
 				for(int i=0;i<8192;i++){
 					fft_in[i]=adcbuf2[i+direction*8192];
@@ -98,7 +95,8 @@ void radar_parse(){
 				float k;
 				arm_dot_prod_f32(radar_data,radar_data,8192,&k);//k=sum(x.^2)
 				arm_scale_f32(radar_data,1/sqrtf(k),radar_ampl,8192);
-				
+				memcpy(radar_ampl_saved[direction],radar_ampl,8192*sizeof(float));
+
 				if(!isfinite(radar_value[direction]) || radar_value[direction]>8192 || radar_value[direction]<0)radar_value[direction]=0;
 				
 				

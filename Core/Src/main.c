@@ -28,6 +28,8 @@
 #include "ARW621.h"
 #include "radar_collector.h"
 #include "radar_parse.h"
+#include "fmcw_config.h"
+#include "usb_comm.h"
 #include <stdarg.h>
 #include "VL53L0X.h"
 #include "mavlink_parser.h"
@@ -103,39 +105,50 @@ static void MX_SPI3_Init(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+// Debug printf → USART1 (COM13, 921600 baud)
+void dbg_printf(const char *fmt, ...)
+{
+	static char buf[128];
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	if (n > 0)
+		HAL_UART_Transmit(&huart1, (uint8_t *)buf, (uint16_t)n, 50);
+}
+
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, sizeof(FMU_Rx));};
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){HAL_UARTEx_RxEventCallback(huart, 0);};
-void radar_laser_fusion(float* dist_final,int* quality_final,MAV_DISTANCE_SENSOR* mode){
-		*dist_final=dist_filted;
-		*quality_final = signal_quality;
-		static int laserdist_history[5];
-		memmove(laserdist_history,laserdist_history+1,16);
-		laserdist_history[4] = VL53L0X_readRangeContinuousMillimeters(&myTOFsensor1);
-		uint8_t laser_stable = 1;
-		for(int i=0;i<4;i++){
-			if(laserdist_history[i] > 8000)laser_stable=0;
-		}
-		int laserdist_mm;
-		if(!laser_stable)laserdist_mm=8192;
-		else laserdist_mm=laserdist_history[4];
-	
-	
-	
-		*mode=MAV_DISTANCE_SENSOR_RADAR;
-		if(laserdist_mm < 1000){
-			*dist_final=laserdist_mm/1000.0;
+void radar_laser_fusion(float* dist_final, int* quality_final,
+                        MAV_DISTANCE_SENSOR* mode, int32_t* laserdist_out)
+{
+	*dist_final    = dist_filted;
+	*quality_final = signal_quality;
+	static int laserdist_history[5];
+	memmove(laserdist_history, laserdist_history+1, 16);
+	laserdist_history[4] = VL53L0X_readRangeContinuousMillimeters(&myTOFsensor1);
+	uint8_t laser_stable = 1;
+	for (int i = 0; i < 4; i++) {
+		if (laserdist_history[i] > 8000) laser_stable = 0;
+	}
+	int32_t laserdist_mm = laser_stable ? laserdist_history[4] : 8192;
+	*laserdist_out = laserdist_mm;
+
+	*mode = MAV_DISTANCE_SENSOR_RADAR;
+	if (laserdist_mm < 1000) {
+		*dist_final    = laserdist_mm / 1000.0f;
+		*quality_final = 100;
+		*mode          = MAV_DISTANCE_SENSOR_LASER;
+	} else if (laserdist_mm < 2000) {
+		float t = (laserdist_mm - 1000) / 1000.0f;
+		*dist_final    = t * (*dist_final) + (1.0f - t) * laserdist_mm / 1000.0f;
+		*quality_final = (int)(t * signal_quality + (1.0f - t) * 100);
+		if (*dist_final < 0.8f * laserdist_mm / 1000.0f) {
+			*dist_final    = 0.8f * laserdist_mm / 1000.0f;
 			*quality_final = 100;
-			*mode=MAV_DISTANCE_SENSOR_LASER;
-		}else if(laserdist_mm < 2000){
-			*dist_final = ((laserdist_mm-1000)/1000.0) * (*dist_final) + (1.0-((laserdist_mm-1000)/1000.0)) * laserdist_mm/1000.0;
-			*quality_final = ((laserdist_mm-1000)/1000.0) * signal_quality + (1.0-((laserdist_mm-1000)/1000.0)) * 100;
-			if(*dist_final < 0.8*laserdist_mm/1000.0){
-				*dist_final=0.8*laserdist_mm/1000.0;
-				*quality_final = 100;
-				*mode=MAV_DISTANCE_SENSOR_LASER;
-			}
+			*mode          = MAV_DISTANCE_SENSOR_LASER;
 		}
-		return;
+	}
 }
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
 	if (huart->Instance == USART2) {
@@ -200,9 +213,19 @@ int main(void)
   MX_I2C1_Init();
   MX_SPI3_Init();
   /* USER CODE BEGIN 2 */
-	// 启动UART2接收（用于接收MAVLINK数据）
-	radar_collector_init();
-	radar_parse_init();
+	config_load();
+	radar_collector_init();   // calls init_LMX2491() which uses g_config PLL params
+	radar_parse_init();       // uses g_config PLL params for distcoe/speedcoe
+	usb_comm_init();
+	// Apply baud and TX/RX direction from config
+	huart2.Init.BaudRate = g_config.usart2_baud;
+	huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_SWAP_INIT;
+	huart2.AdvancedInit.Swap = g_config.usart2_swap
+	                           ? UART_ADVFEATURE_SWAP_ENABLE
+	                           : UART_ADVFEATURE_SWAP_DISABLE;											 
+	HAL_UART_Init(&huart2);
+	
+	
 	HAL_UARTEx_ReceiveToIdle_DMA(&huart1, DEBUG_Rx, sizeof(DEBUG_Rx));
 	HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
 	HAL_UART_Transmit(&huart1,"Baa~~",5,100);
@@ -220,17 +243,37 @@ int main(void)
 	while (1) 
   {
 		
+		if (g_reconfig_pending) {
+			g_reconfig_pending = 0;
+			// Abort USART2 DMA, re-apply baud/direction, restart
+			HAL_UART_AbortReceive(&huart2);
+			huart2.Init.BaudRate = g_config.usart2_baud;
+			huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_SWAP_INIT;
+			huart2.AdvancedInit.Swap = g_config.usart2_swap
+			                          ? UART_ADVFEATURE_SWAP_ENABLE
+			                          : UART_ADVFEATURE_SWAP_DISABLE;
+			HAL_UART_Init(&huart2);
+			HAL_UARTEx_ReceiveToIdle_DMA(&huart2, FMU_Rx, sizeof(FMU_Rx));
+			// Re-init PLL and radar coefficients with updated frequencies
+			init_LMX2491();
+			radar_parse_init();
+			dbg_printf("Reconfig done\r\n");
+		}
 		static uint32_t lockstate = 0;
 		lockstate = read_lock_status_LMX2491();
 		radar_parse();
+		usb_comm_process();
 		if(radar_result_ready){
 			radar_result_ready=0;
 			float dist_final;
 			int quality_final;
+			int32_t laserdist_mm;
 			MAV_DISTANCE_SENSOR mode;
-			
-			radar_laser_fusion(&dist_final,&quality_final,&mode);
+
+			radar_laser_fusion(&dist_final,&quality_final,&mode,&laserdist_mm);
 			commit_distsensor(dist_final,quality_final,mode);
+			usb_comm_report(dist_final,(uint8_t)quality_final,laserdist_mm,
+			                (uint8_t)read_lock_status_LMX2491());
 		}
 
     /* USER CODE END WHILE */

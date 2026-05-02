@@ -23,7 +23,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 // 初始化雷达采集器
 void radar_collector_init(void)
 {
-	  ARW621_SetAtten_PLL(3);
+	  ARW621_SetAtten_PLL(0);
     // 初始化LMX2491锁相环
     init_LMX2491();
     // 启动定时器
