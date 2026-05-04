@@ -31,6 +31,7 @@ static float distcoe,speedcoe;
 static float radar_value[2]={0,0};
 static float radar_dist,radar_speed;
 static float radar_power[2]={0,0};
+static float radar_quality_dir[2]={0,0};
 static float GAUSSTABLE[100];
 float dist_filted;
 uint8_t signal_quality;
@@ -118,8 +119,20 @@ void radar_parse(){
 				}
 				 //取滤波后的峰值
 				uint32_t index;
-				arm_max_f32( radar_ampl,8192,&radar_power[direction],&index);
+				arm_max_f32(radar_ampl, 8192, &radar_power[direction], &index);
 				radar_value[direction] = index;
+
+				// 信号质量：第一峰 / 第二峰 × 10，封顶100
+				{
+					int hw = (int)(FILTCOE * 2.0f + 0.5f);
+					float peak2 = 0.0f;
+					for (int j = 0; j < 8192; j++) {
+						if (j < (int)index - hw || j > (int)index + hw)
+							if (radar_ampl[j] > peak2) peak2 = radar_ampl[j];
+					}
+					float q = (peak2 > 0.0f) ? (radar_power[direction] / peak2) * 2.5f : 100.0f;
+					radar_quality_dir[direction] = (q > 100.0f) ? 100.0f : q;
+				}
 				if(index>0 && index<8191){
 					float y1=radar_ampl[index-1];
 					float y2=radar_ampl[index];
@@ -152,7 +165,7 @@ void radar_parse(){
 			memmove(signal_quality_filter,signal_quality_filter+1,2*4);
 			radar_dist_filter[2]= radar_dist;
 			radar_speed_filter[2]= radar_speed;
-			signal_quality_filter[2] = 100.0 * MIN(radar_power[0],radar_power[1]);
+			signal_quality_filter[2] = MIN(radar_quality_dir[0], radar_quality_dir[1]);
 			float dist_med=medfilt3(radar_dist_filter),speed_med=medfilt3(radar_speed_filter);
 		  // 互补滤波
 			float coe = 1/(COMPLEMENTARY_FILTER_TimeCoe_SEC * RADAR_FRAMERATE);

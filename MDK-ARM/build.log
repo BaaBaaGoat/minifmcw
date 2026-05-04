@@ -1,21 +1,8 @@
 *** Using Compiler 'V6.16', folder: 'C:\Keil_v5\ARM\ARMCLANG\Bin'
 Build target 'FMCW'
-../Core/Src/main.c(142): warning: passing 'uint8_t [4096]' to parameter of type 'char *' converts between pointers to integer types where one is of the unique plain 'char' type and the other is not [-Wpointer-sign]
-                OnMavlink(FMU_Rx,Size);
-                          ^~~~~~
-../Core/Inc\mavlink_parser.h(26): note: passing argument to parameter 'data' here
-void OnMavlink(char* data,int len);
-                     ^
-../Core/Src/main.c(208): warning: passing 'char [6]' to parameter of type 'const uint8_t *' (aka 'const unsigned char *') converts between pointers to integer types where one is of the unique plain 'char' type and the other is not [-Wpointer-sign]
-        HAL_UART_Transmit(&huart1,"Baa~~",5,100);
-                                  ^~~~~~~
-../Drivers/STM32H7xx_HAL_Driver/Inc\stm32h7xx_hal_uart.h(1636): note: passing argument to parameter 'pData' here
-HAL_StatusTypeDef HAL_UART_Transmit(UART_HandleTypeDef *huart, const uint8_t *pData, uint16_t Size, uint32_t Timeout);
-                                                                              ^
-2 warnings generated.
-compiling main.c...
+compiling radar_parse.c...
 linking...
-Program Size: Code=104344 RO-data=143060 RW-data=280 ZI-data=338984  
+Program Size: Code=113728 RO-data=140952 RW-data=280 ZI-data=370960  
 FromELF: creating hex file...
-"FMCW\FMCW.axf" - 0 Error(s), 2 Warning(s).
+"FMCW\FMCW.axf" - 0 Error(s), 0 Warning(s).
 Build Time Elapsed:  00:00:02

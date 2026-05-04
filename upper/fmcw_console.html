@@ -115,6 +115,7 @@
   <h3>Data Capture</h3>
   <button id="btnGetAmpl">Fetch FFT amplitude</button>
   <button id="btnGetAdc">Fetch ADC buffer</button>
+  <button id="btnStop" disabled>Stop</button>
   <div id="chart-main" class="chart-wrap"></div>
 </div>
 
@@ -225,18 +226,33 @@ const PLOTLY_LAYOUT_BASE = {
 };
 
 let chartInit = false;
+let lastChartTitle = '';
 const CHART_DIV = 'chart-main';
 const CHART_CFG = { scrollZoom: true, displayModeBar: true,
                     modeBarButtonsToRemove: ['select2d','lasso2d'],
                     responsive: true };
 
 function chartUpdate(traces, layout) {
+  const newTitle = layout.title ? layout.title.text : '';
   if (!chartInit) {
     Plotly.newPlot(CHART_DIV, traces, layout, CHART_CFG);
     chartInit = true;
   } else {
+    if (newTitle === lastChartTitle) {
+      // same chart type: preserve user zoom/pan
+      const gd = document.getElementById(CHART_DIV);
+      if (gd.layout) {
+        if (gd.layout.xaxis && gd.layout.xaxis.range)
+          layout = Object.assign({}, layout, {
+            xaxis: Object.assign({}, layout.xaxis, { range: gd.layout.xaxis.range }) });
+        if (gd.layout.yaxis && gd.layout.yaxis.range)
+          layout = Object.assign({}, layout, {
+            yaxis: Object.assign({}, layout.yaxis, { range: gd.layout.yaxis.range }) });
+      }
+    }
     Plotly.react(CHART_DIV, traces, layout, CHART_CFG);
   }
+  lastChartTitle = newTitle;
 }
 
 function plotAmpl(ampl0, ampl1) {
@@ -265,15 +281,15 @@ function plotAdc(adcData) {
     const mean = sum / len;
     return Array.from({length: len}, (_, i) => adcData[off + TRIM + i] - mean);
   }
-  const x = Array.from({length: len}, (_, i) => TRIM + i);
+  const x = Array.from({length: len}, (_, i) => TRIM + i);  // 1 sample = 1 µs @ 1 MHz
   chartUpdate([
     { x, y: trimDc(0), name: 'Dir 0 (up)',
       type: 'scattergl', mode: 'lines', line: { color: '#4af', width: 1 } },
     { x, y: trimDc(N), name: 'Dir 1 (down)',
       type: 'scattergl', mode: 'lines', line: { color: '#fa4', width: 1 } },
   ], Object.assign({}, PLOTLY_LAYOUT_BASE, {
-    title: { text: 'Raw ADC (DC removed, ±20 trimmed)', font: { color: '#adf', size: 13 } },
-    xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { title: 'Sample index' }),
+    title: { text: 'Raw ADC', font: { color: '#adf', size: 13 } },
+    xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { title: 'Time (µs)' }),
     yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis, { title: 'Amplitude (counts)' }),
   }));
 }
@@ -281,6 +297,19 @@ function plotAdc(adcData) {
 // ---- AMPL two-step fetch state ----
 let amplDir0 = null;
 let amplFetching = false;
+
+// ---- Continuous fetch ----
+let continuousMode = null;   // 'ampl' | 'adc' | null
+
+function setContinuous(mode) {
+  continuousMode = mode;
+  const running = mode !== null;
+  document.getElementById('btnStop').disabled    = !running;
+  document.getElementById('btnGetAmpl').disabled = running;
+  document.getElementById('btnGetAdc').disabled  = running;
+}
+
+function stopContinuous() { setContinuous(null); }
 
 // ---- Packet handler ----
 function handlePacket(cmd, pay) {
@@ -312,6 +341,7 @@ function handlePacket(cmd, pay) {
       const adc = new Uint16Array(pay.buffer, pay.byteOffset, 16384);
       plotAdc(adc);
       log('ADC plotted (' + pay.length + ' bytes)');
+      if (continuousMode === 'adc') send(CMD.GET_ADC);
       break;
     }
     case CMD.AMPL_DATA: {
@@ -333,6 +363,7 @@ function handlePacket(cmd, pay) {
         log('AMPL plotted (both directions)');
         amplDir0 = null; amplFetching = false;
         clearTimeout(amplTimeout);
+        if (continuousMode === 'ampl') startAmplFetch();
       }
       break;
     }
@@ -341,6 +372,7 @@ function handlePacket(cmd, pay) {
       log('NACK', true);
       amplFetching = false; amplDir0 = null;
       clearTimeout(amplTimeout);
+      stopContinuous();
       break;
     default: log('Unknown CMD 0x' + cmd.toString(16), true);
   }
@@ -385,6 +417,7 @@ async function connect() {
     document.getElementById('connLabel').style.color  = '#4f8';
     log('Connected');
     readLoop();
+    send(CMD.GET_CFG);
   } catch (e) { log(e.message, true); }
 }
 
@@ -438,18 +471,34 @@ document.getElementById('btnGetCfg').onclick   = () => send(CMD.GET_CFG);
 document.getElementById('btnSetCfg').onclick   = () => send(CMD.SET_CFG, encodeConfig());
 document.getElementById('btnSaveCfg').onclick  = () => send(CMD.SAVE_CFG);
 
-document.getElementById('btnGetAdc').onclick   = () => send(CMD.GET_ADC);
 let amplTimeout = null;
-document.getElementById('btnGetAmpl').onclick  = () => {
+
+function startAmplFetch() {
   if (!writer) { log('Not connected', true); return; }
-  if (amplFetching) { log('Fetch already in progress'); return; }
+  if (amplFetching) return;
   amplFetching = true; amplDir0 = null;
   clearTimeout(amplTimeout);
   amplTimeout = setTimeout(() => {
-    if (amplFetching) { amplFetching = false; amplDir0 = null; log('AMPL fetch timeout', true); }
+    if (amplFetching) {
+      amplFetching = false; amplDir0 = null;
+      log('AMPL fetch timeout', true);
+      stopContinuous();
+    }
   }, 10000);
   send(CMD.GET_AMPL, new Uint8Array([0]));
+}
+
+document.getElementById('btnGetAmpl').onclick = () => {
+  if (!writer) { log('Not connected', true); return; }
+  setContinuous('ampl');
+  startAmplFetch();
 };
+document.getElementById('btnGetAdc').onclick = () => {
+  if (!writer) { log('Not connected', true); return; }
+  setContinuous('adc');
+  send(CMD.GET_ADC);
+};
+document.getElementById('btnStop').onclick = () => stopContinuous();
 
 // ---- Dual-range PLL freq slider ----
 (function() {
